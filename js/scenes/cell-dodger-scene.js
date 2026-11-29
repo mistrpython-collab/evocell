@@ -19,12 +19,13 @@
  *  DNA  60  →  Tameng 3 : Hijau terang  (1 HP)
  *  DNA 100  →  Tameng 4 : UNGU TERANG   (2 HP)
  *
- *  🔫 PROGRESI TEMBAKAN PLAYER (5 SISTEM)
+ *  🔫 PROGRESI TEMBAKAN PLAYER (6 SISTEM)
  *  DNA  80            →  Tembakan 1 : 1 peluru lurus ke atas (tier: 1.0s → 0.5s → 0.3s)
  *  DNA 250 + 25 kill  →  Tembakan 2 : 2 peluru diagonal / 2.5s
  *  DNA 250 + 35 kill  →  Tembakan 3 : 2 peluru diagonal / 1.5s
  *  DNA 250 + 60 kill  →  Tembakan 4 : 4 peluru fan-spread / 1.0s
  *  DNA 250 + 90 kill  →  Tembakan 5 : 1 peluru kuning lurus / 0.5s
+ *  DNA 250 + 100 kill →  Tembakan 6 : 1 peluru lurus ke BELAKANG (bawah) / 0.5s
  *
  *  🛡️ TAMENG BAKTERI MUSUH (BERLAPIS, MERAH TERANG)
  *  • Peluang: 20% 1 lapis, 10% 2 lapis, 4% 3 lapis, 66% tanpa tameng.
@@ -48,46 +49,58 @@
  *    - Class MimivirusBoss & VirusDuplicate: UTUH (tidak diubah).
  *    - TRIGGER SPAWN: DIKOMENTARI → boss tidak muncul otomatis.
  *
- *  🫧 BOSS 2 — THIOMARGARITA (AKTIF: Trigger 2 Kill untuk testing)
+ *  🗂️ STATUS ARSIP — BOSS FIGHT (THIOMARGARITA)
+ *  • Thiomargarita (Boss 2) DIARSIPKAN sebagai template multi-boss.
+ *    - Class ThiomargaritaBoss & semua fungsi sulfur ring: UTUH.
+ *    - TRIGGER SPAWN + pemanggilan update(): DIKOMENTARI.
+ *
+ *  📦 BOSS 3 — PANDORAVIRUS (AKTIF: Trigger 2 Kill untuk testing)
  *  • Muncul saat player membunuh 2 musuh bakteri (testing mode).
+ *    (Boss 1 & 2 sudah diarsip → di 2 kill hanya Boss 3 yang spawn.)
  *  • Spawn dari atas layar (y = -150), BERGERAK TURUN via TWEEN ke tengah layar.
- *  • 🌀 PATROL: boss bergerak acak di SELURUH LAYAR (lebih luas dari Mimivirus).
- *    Zona: X [100, width-100], Y [100, height-100].
- *  • 📈 GROWTH BERDASARKAN HP (sesuai lore "vacuole mengembang"):
- *      HP 120–71 → scale 0.22 (kempes) + cincin 90px + shotgun 1×
- *      HP 70–36  → scale 0.40 (= Mimivirus) + cincin 150px + shotgun 2× (jeda 2s)
- *      HP ≤ 35   → scale 0.55 (> Mimivirus) + cincin 210px + shotgun 3× (jeda 2s)
- *    • Transisi di-tween 0.6 detik (mulus, tidak teleport).
- *    • Jumlah orb tetap 10, tapi lingkaran cincin ikut membesar.
- *    • Gerombolan gather & titik tembak shotgun ikut skala (multiplier).
- *  • 🟣 SULFUR RING — STATE MACHINE (DAMAGE AKTIF):
- *      1. SPAWNING : tiap 1 detik keluar 1 orb ungu (orbit CW) sampai 10 orb.
- *      2. ORBIT    : 5 detik cincin berputar CW mengelilingi boss.
- *      3. GATHER   : 0.6 detik orb berkumpul jadi 1 gerombolan (di bawah boss).
- *      4. HOLD     : 2 detik gerombolan diam (tetap MENGIKUTI boss patrol).
- *      5. SHOTGUN  : boss tembak 25 peluru ungu MENYEBAR (±35°) ke arah player,
- *                    JARAK 780px. Orb hilang setelah tembak.
- *                    📈 BURST sesuai fase: 1× / 2× / 3× (jeda antar burst 2 detik).
- *      6. COOLDOWN : 1 detik → ulang ke SPAWNING.
- *    💥 DAMAGE RULE:
- *      • Orb cincin & peluru shotgun MENGENA player = -1 tameng (jika ada),
- *        atau -1 HP player (jika tameng habis).
- *      • Peluru ungu HANCUR setelah mengenai player (1x damage per peluru).
- *      • Cooldown 500ms antar hit (cegah peluru slow nge-damage spam).
- *    🔧 FIX BUG: posisi orb disimpan sebagai OFFSET RELATIF boss (ox,oy) →
- *       gerombolan & cincin selalu ikut patrol (tidak tertinggal di titik mati).
- *  • 📉 FASE BOSS AKTIF: Saat boss aktif (Mimivirus ATAU Thiomargarita),
- *    spawn bakteri biasa DITURUNKAN DRASTIS (hanya ~15% peluang spawn)
- *    → arena jadi fokus boss fight.
- *  • ❤️ Boss punya 120 HP → butuh 120 tembakan untuk mati.
- *  • 💥 EFEK DAMAGE: Setiap kali kena tembakan, boss berkedip MERAH TERANG.
- *  • 🔄 Musuh & DNA TETAP spawn normal selama boss fight.
- *  • ⚠️ Key texture = 'bossThiomargarita' (WAJIB sama dgn boot-scene.js).
+ *  • 🛑 DIAM TOTAL di tengah (TIDAK patrol, TIDAK ngejar lokasi, TIDAK growth).
+ *    Yang bergerak hanya ROTASI BADANNYA.
+ *  • 🔄 ROTASI BADAN (inti mekanik — "kapal perang turret"):
+ *      Badan berputar PELAN mengikuti player → ujung runcing ("mulut") mengarah
+ *      ke player. Karena lambat, player yang gerak bikin mulut KETINGGALAN =
+ *      celah hidup. Kecepatan rotasi berubah per FASE HP (lihat 📊 di bawah).
+ *  • 🔫 MULUT (depan runcing, ikut rotasi badan) — MACHINE GUN + RELOAD:
+ *      • STREAMING : burst 3 barel PARALEL (±18px) tiap 0.5 DETIK (machine gun),
+ *                    selama ~3.5 detik (≈7 burst). Peluru ungu bola, 350px/s.
+ *      • RELOADING : setelah stream selesai, boss DIAM TIDAK bisa tembak mulut
+ *                    selama 7 DETIK (reload). Jendela player balas menyerang.
+ *      • Siklus: charging(telegraf 0.5s) → streaming(3.5s) → reloading(7s) → ulang.
+ *      • Machine gun interval TETAP 0.5s di semua fase (tidak berubah per fase).
+ *  • 🟣 TELEGRAF: SELURUH badan tint UNGU 0.5s SEBELUM stream mulut mulai.
+ *  • 🔫 SAMPING KIRI + KANAN (INDEPENDEN dari rotasi badan — "mengejar player"):
+ *      • Aim/MENGEJAR player (di-aim ke posisi player saat ditembakkan).
+ *      • Origin tetap di sisi kiri/kanan badan (dunia-tetap, boss diam).
+ *      • Interval berubah per FASE HP (lihat 📊 di bawah). Jalan terus di semua state.
+ *  • 📊 FASE BERDASARKAN HP (threshold HP ≤ 40 → fase 2):
+ *      • FASE 1 (HP 80–41): rotasi 0.45 rad/s (~26°/s), kiri 1s, kanan 2s.
+ *      • FASE 2 (HP ≤ 40) : rotasi 0.70 rad/s (~40°/s, lebih cepat TAPI masih
+ *                           telat mengejar player = celah hidup menyempit),
+ *                           kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
+ *      • Transisi instan saat HP menembus threshold (tanpa tween ukuran).
+ *  • 💥 DAMAGE RULE (global): peluru ungu MENGENA player = -1 tameng (jika ada),
+ *    atau -1 HP player (jika tameng habis). Peluru hancur setelah kena
+ *    (1x damage). Cooldown 500ms antar hit (anti-spam).
+ *  • 📉 FASE BOSS AKTIF: Saat boss aktif (Mimivirus/Thiomargarita/Pandoravirus),
+ *    spawn bakteri biasa DITURUNKAN DRASTIS (~15% peluang).
+ *  • ❤️ Boss punya 80 HP (TESTING — cepat tahu benar/tidak).
+ *  • 💥 EFEK DAMAGE: Setiap kena tembakan, boss berkedip MERAH TERANG
+ *    (jika sedang telegraf ungu, blink merah lalu ungu kembali).
+ *  • ⚠️ Key texture = 'bossPandoravirus' (WAJIB sama dgn boot-scene.js,
+ *    file pandoravirus.png 381×578).
+ *  • 🆚 ORISINALITAS: TIDAK mengulang Boss 1 (minion homing) maupun Boss 2
+ *    (shotgun radial + growth + patrol). Boss 3 = diam + rotasi track-lambat
+ *    + machine gun mulut 0.5s dengan reload 7s + samping aimed independen +
+ *    eskalasi 2 fase HP.
  *
  *  📏 HIERARKI UKURAN BOSS (mengikuti sains dunia nyata):
  *    Mimivirus        → 0.4  (paling kecil) — DIARSIPKAN
- *    Thiomargarita    → 0.22 → 0.40 → 0.55 (Boss 2 — GROWTH sesuai HP)
- *    Pandoravirus     → 1.0  (Boss 3 — akan dibuat)
+ *    Thiomargarita    → 0.22 → 0.40 → 0.55 — DIARSIPKAN
+ *    Pandoravirus     → 0.45 (Boss 3 — AKTIF testing, ukuran tetap)
  *    Epulo            → 1.5  (paling besar) — (Boss 4 — akan dibuat)
  * ═══════════════════════════════════════════════════════════════
  */
@@ -181,6 +194,15 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.pentaShotInterval = 500;
 
         // ==========================================
+        // ✅ VARIABEL PENEMBAKAN KE-6 (1 PELURU KUNING LURUS KE BELAKANG, 0.5s)
+        // ==========================================
+        this.hasSixthShotUpgrade = false;
+        this.sixthShotUnlockDNA = 250;
+        this.sixthShotUnlockKills = 100;
+        this.lastSixthShotTime = 0;
+        this.sixthShotInterval = 500;
+
+        // ==========================================
         // ✅ KILL COUNTER
         // ==========================================
         this.bacteriaKillCount = 0;
@@ -198,74 +220,113 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.bossEnrageTriggered = false;  // 🗂️ DIARSIPKAN
 
         // ==========================================
-        // 🫧 BOSS 2 — THIOMARGARITA (AKTIF)
+        // 🗂️ BOSS FIGHT — THIOMARGARITA (DIARSIPKAN)
         // ==========================================
-        this.boss2KillThreshold = 2;       // ✅ AKTIF: Boss 2 muncul setelah 2 kill
-        this.boss2Spawned = false;
-        this.boss2 = null;
+        this.boss2KillThreshold = 2;       // 🗂️ DIARSIPKAN (template Boss 2)
+        this.boss2Spawned = false;         // 🗂️ DIARSIPKAN
+        this.boss2 = null;                 // 🗂️ DIARSIPKAN
 
         // ==========================================
-        // 📈 BOSS 2 — GROWTH BERDASARKAN HP
-        //    HP 120–71 → fase 0 (scale 0.22, cincin 90px, shotgun 1×)
-        //    HP 70–36  → fase 1 (scale 0.40 = Mimivirus, cincin 150px, shotgun 2×)
-        //    HP ≤ 35   → fase 2 (scale 0.55 > Mimivirus, cincin 210px, shotgun 3×)
+        // 📈 BOSS 2 — GROWTH BERDASARKAN HP (ARSIP)
         // ==========================================
         this.boss2GrowthPhases = [
             { scale: 0.22, orbRadius: 90,  shotgunBursts: 1 },   // fase 0
             { scale: 0.40, orbRadius: 150, shotgunBursts: 2 },   // fase 1
             { scale: 0.55, orbRadius: 210, shotgunBursts: 3 }    // fase 2
         ];
-        this.boss2PhaseIndex = 0;             // fase aktif saat ini
-        this.boss2ScaleMultiplier = 1;        // currentScale / 0.22 (untuk cluster & shotgun)
+        this.boss2PhaseIndex = 0;             // 🗂️ DIARSIPKAN
+        this.boss2ScaleMultiplier = 1;        // 🗂️ DIARSIPKAN
 
         // ==========================================
-        // 🟣 SULFUR RING — STATE MACHINE (DAMAGE AKTIF)
-        //    • Tiap 1 detik keluar 1 orb ungu dari boss (orbit CW ikut patrol).
-        //    • 10 orb → cincin berputar 5 detik → gerombolan (ikut boss) →
-        //      tahan 2 detik → shotgun 25 peluru (menyebar ±35°, jarak 780px).
-        //      📈 Jumlah burst shotgun ikut fase growth (1× / 2× / 3×, jeda 2 detik).
-        //    • 💥 DAMAGE: orb cincin & peluru shotgun MENGENA player = -1 tameng
-        //      (jika ada), atau -1 HP player (jika tameng habis).
-        //    • Peluru ungu HANCUR setelah mengenai player (1x damage per peluru).
-        //    • ⏱️ Cooldown 500ms antar hit (cegah peluru slow nge-damage spam).
-        //    • 🔧 Posisi orb disimpan sebagai OFFSET RELATIF boss (ox,oy) →
-        //      cincin & gerombolan SELALU ikut patrol boss (fix bug tertinggal).
+        // 🟣 SULFUR RING — STATE MACHINE (ARSIP Boss 2)
         // ==========================================
-        this.sulfurOrbs = [];              // { sprite, offset, ox, oy }
-        this.lastSulfurSpawnTime = 0;
-        this.sulfurSpawnInterval = 1000;   // 1 detik per orb (SPAWNING)
-        this.maxSulfurOrbs = 10;           // target 10 orb
-        this.sulfurOrbRadius = 90;         // jarak orbit dari pusat boss (px) — ikut growth
-        this.sulfurOrbGlobalAngle = 0;     // sudut rotasi cincin (rad)
-        this.sulfurOrbSpinSpeed = (Math.PI * 2) / 5000; // 1 putaran / 5 detik (CW)
+        this.sulfurOrbs = [];              // 🗂️ DIARSIPKAN
+        this.lastSulfurSpawnTime = 0;      // 🗂️ DIARSIPKAN
+        this.sulfurSpawnInterval = 1000;   // 🗂️ DIARSIPKAN
+        this.maxSulfurOrbs = 10;           // 🗂️ DIARSIPKAN
+        this.sulfurOrbRadius = 90;         // 🗂️ DIARSIPKAN
+        this.sulfurOrbGlobalAngle = 0;     // 🗂️ DIARSIPKAN
+        this.sulfurOrbSpinSpeed = (Math.PI * 2) / 5000; // 🗂️ DIARSIPKAN
 
-        // State machine
-        this.sulfurPhase = 'spawning';     // spawning|orbit|gather|hold|shotgun|cooldown
-        this.sulfurPhaseTimer = 0;         // ms di state ini
+        this.sulfurPhase = 'spawning';     // 🗂️ DIARSIPKAN
+        this.sulfurPhaseTimer = 0;         // 🗂️ DIARSIPKAN
         this.sulfurPhaseDurations = {
-            orbit: 5000,    // 5 detik orbit
-            gather: 600,    // 0.6 detik berkumpul
-            hold: 2000,     // 2 detik tahan
-            shotgun: 300,   // 0.3 detik animasi tembak (per burst)
-            cooldown: 1000  // 1 detik jeda
+            orbit: 5000,
+            gather: 600,
+            hold: 2000,
+            shotgun: 300,
+            cooldown: 1000
         };
-        this.sulfurCluster = [];           // offset target gerombolan (relatif boss)
-        this.shotgunPellets = [];          // peluru shotgun aktif (DAMAGE AKTIF)
+        this.sulfurCluster = [];           // 🗂️ DIARSIPKAN
+        this.shotgunPellets = [];          // 🗂️ DIARSIPKAN
 
-        // Konfigurasi shotgun
-        this.shotgunPelletCount = 25;      // jumlah peluru
-        this.shotgunSpreadDeg = 35;        // spread ±35° (menyebar, tidak terlalu lebar)
-        this.shotgunDistance = 780;        // JARAK tembak (px)
-        this.shotgunSpeed = 320;           // px/detik
+        this.shotgunPelletCount = 25;      // 🗂️ DIARSIPKAN
+        this.shotgunSpreadDeg = 35;        // 🗂️ DIARSIPKAN
+        this.shotgunDistance = 780;        // 🗂️ DIARSIPKAN
+        this.shotgunSpeed = 320;           // 🗂️ DIARSIPKAN
 
-        // 🔫 MULTI-BURST SHOTGUN (BARU — sesuai fase growth)
-        //    fase 0 → 1× | fase 1 → 2× | fase 2 → 3×, jeda antar burst 2 detik.
-        this.shotgunBurstInterval = 2000;  // ms jeda antar burst
-        this.shotgunShotsFired = 0;        // burst yang sudah ditembak di fase shotgun ini
+        this.shotgunBurstInterval = 2000;  // 🗂️ DIARSIPKAN
+        this.shotgunShotsFired = 0;        // 🗂️ DIARSIPKAN
 
-        // ⏱️ Cooldown damage peluru ungu (cegah spam dari peluru slow)
-        this.lastSulfurHitTime = 0;
-        this.sulfurHitCooldown = 500;      // ms
+        this.lastSulfurHitTime = 0;        // 🗂️ DIARSIPKAN
+        this.sulfurHitCooldown = 500;      // 🗂️ DIARSIPKAN
+
+        // ==========================================
+        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: testing 2 kill)
+        //    Diameter tetap 0.45, DIAM di tengah, hanya BADAN berputar PELAN
+        //    mengikuti player (rotasi lambat = celah hidup).
+        //    MULUT (runcing): MACHINE GUN 3 barel tiap 0.5s saat streaming,
+        //      lalu RELOAD 7 detik (diam) → ulang. Telegraf ungu 0.5s sebelum stream.
+        //    SAMPING: KIRI aimed, KANAN aimed, INDEPENDEN dari rotasi badan.
+        //    📊 ESKALASI 2 FASE HP (threshold HP ≤ 40 → fase 2):
+        //      fase 1: rotasi 0.45 rad/s, kiri 1s, kanan 2s.
+        //      fase 2: rotasi 0.70 rad/s (lebih cepat tapi masih telat),
+        //              kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
+        // ==========================================
+        this.boss3KillThreshold = 2;       // ✅ AKTIF: Boss 3 muncul setelah 2 kill
+        this.boss3Spawned = false;
+        this.boss3 = null;
+
+        this.pandoraPellets = [];          // peluru ungu bola aktif (DAMAGE AKTIF)
+        this.pandoraRotAngle = 0;          // rotasi sprite badan (rad). 0 = mulut ke atas
+        this.pandoraTrackSpeed = 0.45;     // rad/detik — DI-OVERRIDE per fase (lihat boss3Phases)
+        this.pelletSpeed = 350;            // px/detik
+
+        // 🔫 MULUT — machine gun + reload (interval machine gun TETAP 0.5s semua fase)
+        this.mainBurstInterval = 500;      // 0.5 DETIK antar burst (machine gun)
+        this.mainBurstBarelOffset = 18;    // px jarak antar 3 barel (paralel)
+        this.streamDuration = 3500;        // 3.5 DETIK streaming (≈7 burst)
+        this.reloadDuration = 7000;        // 7 DETIK reload (mulut diam)
+
+        // 🔫 SAMPING — independen, aimed ke player (interval DI-OVERRIDE per fase)
+        this.sideLeftInterval = 1000;      // KIRI — fase 1 default, override per fase
+        this.sideRightInterval = 2000;     // KANAN — fase 1 default, override per fase
+
+        // 🟣 Telegraf mulut (ungu 0.5s sebelum stream)
+        this.pandoraTelegrafOn = false;
+        this.pandoraTelegrafLead = 500;    // ms sebelum stream, badan ungu
+
+        // State machine mulut: idle|charging|streaming|reloading
+        this.pandoraState = 'idle';
+        this.pandoraStateTimer = 0;
+        this.lastMainBurstTime = 0;
+        this.lastSideLeftTime = 0;
+        this.lastSideRightTime = 0;
+
+        // ⏱️ Cooldown damage peluru ungu boss 3
+        this.lastPandoraHitTime = 0;
+        this.pandoraHitCooldown = 500;     // ms
+
+        // 📊 BOSS 3 — FASE BERDASARKAN HP (eskalisasi)
+        //    Fase 1 (HP 80–41): rotasi 0.45 rad/s, kiri 1s, kanan 2s.
+        //    Fase 2 (HP ≤ 40) : rotasi 0.70 rad/s (lebih cepat tapi masih telat),
+        //                       kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
+        this.boss3PhaseIndex = 0;          // fase aktif saat ini (0 atau 1)
+        this.boss3PhaseThreshold = 40;     // HP ≤ nilai ini → masuk fase 2 (index 1)
+        this.boss3Phases = [
+            { trackSpeed: 0.45, sideLeftInterval: 1000, sideRightInterval: 2000 },  // fase 1
+            { trackSpeed: 0.70, sideLeftInterval: 500,  sideRightInterval: 1000 }   // fase 2
+        ];
     }
 
     create(data){
@@ -317,7 +378,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         dualGraphics.generateTexture('bulletCyanBlue', 20, 20);
         dualGraphics.destroy();
 
-        // 🟣 Texture orb sulfur UNGU TERANG
+        // 🟣 Texture orb sulfur UNGU TERANG (arsip Boss 2)
         const sulfurGraphics = this.add.graphics();
         sulfurGraphics.lineStyle(3, 0xff88ff, 1);   // outline ungu muda terang
         sulfurGraphics.fillStyle(0xff44ff, 1);       // isi ungu terang
@@ -325,6 +386,15 @@ export default class CellDodgerScene extends Phaser.Scene {
         sulfurGraphics.strokeCircle(11, 11, 11);
         sulfurGraphics.generateTexture('sulfurOrb', 22, 22);
         sulfurGraphics.destroy();
+
+        // 📦 Texture peluru Pandoravirus (bola ungu, BEDA dari sulfurOrb Boss 2)
+        const pandoraGraphics = this.add.graphics();
+        pandoraGraphics.lineStyle(3, 0xff88ff, 1);   // outline ungu muda
+        pandoraGraphics.fillStyle(0xbb33ff, 1);       // isi ungu terang khas pandora
+        pandoraGraphics.fillCircle(9, 9, 9);
+        pandoraGraphics.strokeCircle(9, 9, 9);
+        pandoraGraphics.generateTexture('pandoraPellet', 18, 18);
+        pandoraGraphics.destroy();
 
         this.spawnEvent = this.time.addEvent({
             delay: 800,
@@ -493,9 +563,12 @@ export default class CellDodgerScene extends Phaser.Scene {
         if (this.dna >= this.pentaShotUnlockDNA && this.bacteriaKillCount >= this.pentaShotUnlockKills && !this.hasPentaShotUpgrade) {
             this.hasPentaShotUpgrade = true;
         }
+        if (this.dna >= this.sixthShotUnlockDNA && this.bacteriaKillCount >= this.sixthShotUnlockKills && !this.hasSixthShotUpgrade) {
+            this.hasSixthShotUpgrade = true;
+        }
 
         // ==========================================
-        // ✅ 5. SISTEM PENEMBAKAN (5 TIPE)
+        // ✅ 5. SISTEM PENEMBAKAN (6 TIPE)
         // ==========================================
         if (this.hasShootingUpgrade && !this.isPaused && !this.isGameOver) {
             const currentTime = this.time.now;
@@ -532,6 +605,13 @@ export default class CellDodgerScene extends Phaser.Scene {
                 this.lastPentaShotTime = currentTime;
             }
         }
+        if (this.hasSixthShotUpgrade && !this.isPaused && !this.isGameOver) {
+            const currentTime = this.time.now;
+            if (currentTime - this.lastSixthShotTime >= this.sixthShotInterval) {
+                this.shootSixth();
+                this.lastSixthShotTime = currentTime;
+            }
+        }
 
         // Cleanup peluru yang keluar layar
         const camW = this.cameras.main.width;
@@ -549,13 +629,23 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.checkVirusCollision();
 
         // ==========================================
-        // 🫧 BOSS 2 — THIOMARGARITA (AKTIF)
+        // 🗂️ BOSS 2 — THIOMARGARITA (DIARSIPKAN)
         // ==========================================
-        this.checkBoss2Collision();
-        this.updateBoss2Growth();   // 📈 growth berdasarkan HP
-        this.updateSulfurOrbit();   // 🟣 state machine: spawning→orbit→gather→hold→shotgun
-        this.cleanupShotgunPellets(); // 🟣 buang peluru shotgun yang keluar layar
-        this.checkSulfurCollision();  // 💥 cek tabrakan peluru ungu vs player
+        // this.checkBoss2Collision();
+        // this.updateBoss2Growth();   // 📈 growth berdasarkan HP
+        // this.updateSulfurOrbit();   // 🟣 state machine: spawning→orbit→gather→hold→shotgun
+        // this.cleanupShotgunPellets(); // 🟣 buang peluru shotgun yang keluar layar
+        // this.checkSulfurCollision();  // 💥 cek tabrakan peluru ungu vs player
+
+        // ==========================================
+        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: testing)
+        // ==========================================
+        this.checkBoss3Collision();        // ❤️ peluru player vs boss (turunkan HP)
+        this.updateBoss3Phase();           // 📊 eskalasi fase berdasarkan HP
+        this.updateBoss3Rotation();        // 🔄 rotasi badan mengikuti player (speed per fase)
+        this.updatePandoraFire();          // 🔫 machine gun mulut 0.5s + reload 7s + samping aimed
+        this.cleanupPandoraPellets();      // 📦 buang peluru keluar layar
+        this.checkPandoraCollision();      // 💥 tabrakan peluru ungu vs player
 
         // Difficulty scaling
         this.difficultyTimer++;
@@ -568,9 +658,9 @@ export default class CellDodgerScene extends Phaser.Scene {
         if (this.isPaused || this.isGameOver) return;
 
         // 📉 FASE BOSS AKTIF: Spawn bakteri biasa DITURUNKAN DRASTIS
-        //    Berlaku untuk SEMUA boss aktif (Mimivirus ATAU Thiomargarita).
+        //    Berlaku untuk SEMUA boss aktif (Mimivirus/Thiomargarita/Pandoravirus).
         //    Hanya ~15% peluang spawn saat boss aktif → arena fokus boss fight.
-        const bossActive = (this.boss && this.boss.active) || (this.boss2 && this.boss2.active);
+        const bossActive = (this.boss && this.boss.active) || (this.boss2 && this.boss2.active) || (this.boss3 && this.boss3.active);
         if (bossActive) {
             if (Math.random() > 0.15) {
                 return; // 85% chance skip spawn bakteri biasa
@@ -814,8 +904,11 @@ export default class CellDodgerScene extends Phaser.Scene {
     }
 
     // ==========================================
-    // 🫧 BOSS 2 — THIOMARGARITA (AKTIF)
+    // 🗂️ BOSS 2 — THIOMARGARITA (DIARSIPKAN)
+    //    Semua fungsi tetap utuh sebagai template Boss 2.
     // ==========================================
+
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     spawnThiomargaritaBoss() {
         if (this.boss2Spawned) return;
         this.boss2Spawned = true;
@@ -826,7 +919,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.boss2 = new ThiomargaritaBoss(this, width / 2, -150, width / 2, height / 2);
     }
 
-    // 🫧 BOSS 2 — CEK PELURU MENGENA BOSS
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     checkBoss2Collision() {
         if (!this.boss2 || !this.boss2.active) return;
 
@@ -861,30 +954,18 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // ==========================================
-    // 💥 CEK TABRAKAN PELURU UNGU vs PLAYER (DAMAGE AKTIF)
-    //    Berlaku untuk:
-    //      • Orb cincin sulfur (fase orbit/gather/hold)
-    //      • Peluru shotgun (fase setelah tembak)
-    //    Aturan:
-    //      • Jika player punya tameng → tameng -1 lapis
-    //      • Jika tameng habis → player HP -1
-    //      • Peluru ungu HANCUR setelah mengenai player (1x damage)
-    //      • Cooldown 500ms antar hit (cegah spam dari peluru slow)
-    // ==========================================
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     checkSulfurCollision() {
         if (this.isGameOver || this.isPaused) return;
         if (!this.boss2 || !this.boss2.active) return;
 
-        // Cooldown check
         const now = this.time.now;
         if (now - this.lastSulfurHitTime < this.sulfurHitCooldown) return;
 
         const playerRadius = (this.player.displayWidth / 2);
-        const pelletRadius = 11 * 0.7 + 4; // ~12px (scale 0.7 + margin)
+        const pelletRadius = 11 * 0.7 + 4;
         let hit = false;
 
-        // 1) Cek orb cincin sulfur (masih mengorbit/gerombolan)
         for (let i = this.sulfurOrbs.length - 1; i >= 0; i--) {
             const o = this.sulfurOrbs[i];
             if (!o || !o.sprite || !o.sprite.active) continue;
@@ -898,13 +979,12 @@ export default class CellDodgerScene extends Phaser.Scene {
                 o.sprite.destroy();
                 this.sulfurOrbs.splice(i, 1);
                 hit = true;
-                break; // 1 hit per frame (cooldown handle sisanya)
+                break;
             }
         }
 
         if (hit) return;
 
-        // 2) Cek peluru shotgun
         for (let i = this.shotgunPellets.length - 1; i >= 0; i--) {
             const p = this.shotgunPellets[i];
             if (!p || !p.active) continue;
@@ -927,7 +1007,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 💥 Helper: apply damage dari peluru ungu (shield dulu, lalu HP)
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     applySulfurDamage() {
         if (this.shieldLevel > 0) {
             this.breakShieldLayer();
@@ -935,7 +1015,6 @@ export default class CellDodgerScene extends Phaser.Scene {
             this.playerHP = Math.max(0, this.playerHP - 1);
             this.updateHUD();
 
-            // Efek visual: player berkedip merah
             this.player.setTint(0xff0000);
             this.time.delayedCall(200, () => {
                 if (this.player.active) this.player.clearTint();
@@ -947,13 +1026,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // ==========================================
-    // 📈 BOSS 2 — GROWTH BERDASARKAN HP
-    //    Cek tiap frame: HP boss menentukan fase ukuran.
-    //    Saat fase berubah → tween scale boss + tween radius cincin orb
-    //    (mulus 0.6 detik). Orb tetap 10, cuma lingkaran yang membesar.
-    //    Threshold: HP 120–71 → fase 0 | HP 70–36 → fase 1 | HP ≤35 → fase 2
-    // ==========================================
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     updateBoss2Growth() {
         if (!this.boss2 || !this.boss2.active) return;
 
@@ -965,11 +1038,9 @@ export default class CellDodgerScene extends Phaser.Scene {
 
         if (targetPhase === this.boss2PhaseIndex) return;
 
-        // Fase berubah → transisi ukuran
         this.boss2PhaseIndex = targetPhase;
         const phase = this.boss2GrowthPhases[targetPhase];
 
-        // 1) Tween ukuran boss
         this.tweens.add({
             targets: this.boss2,
             scaleX: phase.scale,
@@ -978,7 +1049,6 @@ export default class CellDodgerScene extends Phaser.Scene {
             ease: 'Sine.easeInOut'
         });
 
-        // 2) Tween radius cincin orb (ikut membesar/mengecil)
         this.tweens.add({
             targets: this,
             sulfurOrbRadius: phase.orbRadius,
@@ -986,23 +1056,13 @@ export default class CellDodgerScene extends Phaser.Scene {
             ease: 'Sine.easeInOut'
         });
 
-        // 3) Update multiplier untuk cluster & shotgun origin
         this.boss2ScaleMultiplier = phase.scale / this.boss2GrowthPhases[0].scale;
 
         console.log(`📈 THIOMARGARITA GROWTH → fase ${targetPhase} (scale ${phase.scale}, cincin ${phase.orbRadius}px, shotgun ${phase.shotgunBursts}×, HP ${hp})`);
     }
 
-    // ==========================================
-    // 🟣 SULFUR RING — STATE MACHINE
-    //    SPAWNING (1 orb/detik, orbit CW) → ORBIT (5s) → GATHER (0.6s)
-    //    → HOLD (2s) → SHOTGUN (burst 1×/2×/3× sesuai fase growth, jeda 2s)
-    //    → COOLDOWN → ulang.
-    //    🔧 Semua posisi orb = boss.x + ox, boss.y + oy (offset relatif) →
-    //       cincin & gerombolan SELALU ikut patrol boss (fix bug tertinggal).
-    //    📈 Radius cincin ikut growth boss (this.sulfurOrbRadius di-tween).
-    // ==========================================
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     updateSulfurOrbit() {
-        // Bersihkan orb/peluru yatim (boss mati / destroy)
         if (!this.boss2 || !this.boss2.active) {
             if (this.sulfurOrbs.length > 0) {
                 this.sulfurOrbs.forEach(o => { if (o && o.sprite && o.sprite.active) o.sprite.destroy(); });
@@ -1015,20 +1075,17 @@ export default class CellDodgerScene extends Phaser.Scene {
             return;
         }
 
-        // Hanya aktif setelah boss tiba (selesai tween turun)
         if (!this.boss2.arrived) return;
 
-        const delta = this.game.loop.delta; // ms per frame
+        const delta = this.game.loop.delta;
         this.sulfurPhaseTimer += delta;
         const phaseDone = this.sulfurPhaseTimer >= (this.sulfurPhaseDurations[this.sulfurPhase] || 0);
 
         switch (this.sulfurPhase) {
 
             case 'spawning':
-                // 1) Rotasi cincin searah jarum jam
                 this.sulfurOrbGlobalAngle += this.sulfurOrbSpinSpeed * delta;
 
-                // 2) Spawn 1 orb tiap 1 detik sampai max 10 (LOGIKA ASLI DIPERTAHANKAN)
                 const now = this.time.now;
                 if (now - this.lastSulfurSpawnTime >= this.sulfurSpawnInterval &&
                     this.sulfurOrbs.length < this.maxSulfurOrbs) {
@@ -1051,10 +1108,8 @@ export default class CellDodgerScene extends Phaser.Scene {
                     console.log(`🟣 Sulfur orb spawned (${this.sulfurOrbs.length}/${this.maxSulfurOrbs})`);
                 }
 
-                // 3) Update posisi tiap orb → orbit CW mengelilingi boss (ikut patrol)
                 this.applyOrbitPositions();
 
-                // 4) Setelah 10 orb penuh → masuk fase ORBIT 5 detik
                 if (this.sulfurOrbs.length >= this.maxSulfurOrbs) {
                     this.sulfurPhase = 'orbit';
                     this.sulfurPhaseTimer = 0;
@@ -1063,15 +1118,12 @@ export default class CellDodgerScene extends Phaser.Scene {
                 break;
 
             case 'orbit':
-                // Cincin berputar CW selama 5 detik (posisi relatif → ikut patrol)
                 this.sulfurOrbGlobalAngle += this.sulfurOrbSpinSpeed * delta;
                 this.applyOrbitPositions();
 
                 if (phaseDone) {
                     this.sulfurPhase = 'gather';
                     this.sulfurPhaseTimer = 0;
-                    // Bangun target gerombolan (cluster acak kecil DI BAWAH boss, relatif)
-                    // 📈 dikali multiplier growth → gerombolan ikut membesar
                     const m = this.boss2ScaleMultiplier;
                     this.sulfurCluster = this.sulfurOrbs.map(() => ({
                         x: Phaser.Math.Between(-28, 28) * m,
@@ -1082,7 +1134,6 @@ export default class CellDodgerScene extends Phaser.Scene {
                 break;
 
             case 'gather':
-                // Lerp offset tiap orb menuju cluster target (tetap relatif boss → ikut patrol)
                 for (let i = 0; i < this.sulfurOrbs.length; i++) {
                     const o = this.sulfurOrbs[i];
                     if (!o || !o.sprite || !o.sprite.active) continue;
@@ -1096,7 +1147,6 @@ export default class CellDodgerScene extends Phaser.Scene {
                 if (phaseDone) {
                     this.sulfurPhase = 'hold';
                     this.sulfurPhaseTimer = 0;
-                    // Kunci offset = cluster (gerombolan diam tapi ikut boss)
                     for (let i = 0; i < this.sulfurOrbs.length; i++) {
                         const o = this.sulfurOrbs[i];
                         if (!o || !o.sprite) continue;
@@ -1109,7 +1159,6 @@ export default class CellDodgerScene extends Phaser.Scene {
                 break;
 
             case 'hold':
-                // Gerombolan diam di offset terkunci → posisi = boss + offset (ikut patrol!)
                 for (let i = 0; i < this.sulfurOrbs.length; i++) {
                     const o = this.sulfurOrbs[i];
                     if (!o || !o.sprite || !o.sprite.active) continue;
@@ -1120,16 +1169,13 @@ export default class CellDodgerScene extends Phaser.Scene {
                 if (phaseDone) {
                     this.sulfurPhase = 'shotgun';
                     this.sulfurPhaseTimer = 0;
-                    this.shotgunShotsFired = 0; // 🔫 reset burst counter
+                    this.shotgunShotsFired = 0;
                     const bursts = this.boss2GrowthPhases[this.boss2PhaseIndex].shotgunBursts;
                     console.log(`🟣 Sulfur ring: SHOTGUN phase (${bursts}× burst, jeda ${this.shotgunBurstInterval / 1000}s)`);
                 }
                 break;
 
             case 'shotgun':
-                // 🔫 MULTI-BURST: fire shotgun sesuai jumlah burst fase growth.
-                //    Burst ke-1 di t=0, ke-2 di t=2000ms, ke-3 di t=4000ms.
-                //    Aman pause: timer tidak jalan saat pause (update() return early).
                 const bursts = this.boss2GrowthPhases[this.boss2PhaseIndex].shotgunBursts;
                 const expectedShots = Math.min(
                     bursts,
@@ -1141,7 +1187,6 @@ export default class CellDodgerScene extends Phaser.Scene {
                     this.shotgunShotsFired++;
                 }
 
-                // Durasi fase = (burst-1)×interval + animasi tembak terakhir
                 const shotgunTotalDuration =
                     (bursts - 1) * this.shotgunBurstInterval + this.sulfurPhaseDurations.shotgun;
 
@@ -1155,7 +1200,6 @@ export default class CellDodgerScene extends Phaser.Scene {
 
             case 'cooldown':
                 if (phaseDone) {
-                    // Reset → ulang ke spawning (1 orb/detik lagi)
                     this.sulfurPhase = 'spawning';
                     this.sulfurPhaseTimer = 0;
                     this.sulfurOrbGlobalAngle = 0;
@@ -1167,8 +1211,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // Helper: hitung posisi orbit CW (offset relatif → ikut patrol boss)
-    // 📈 Radius pakai this.sulfurOrbRadius yang di-tween oleh growth → cincin ikut membesar
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     applyOrbitPositions() {
         const R = this.sulfurOrbRadius;
         for (let i = 0; i < this.sulfurOrbs.length; i++) {
@@ -1182,31 +1225,26 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🟣 SHOTGUN — 25 peluru ungu MENYEBAR (±35°) ke arah player, jarak 780px
-    //    📈 Origin tembak ikut skala growth boss
-    //    🔫 Dipanggil 1× / 2× / 3× per siklus shotgun tergantung fase growth.
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     fireShotgun() {
         if (!this.boss2 || !this.boss2.active) return;
 
         const player = this.player;
         if (!player || !player.active) return;
 
-        // Arah dasar dari boss ke player
         const dx = player.x - this.boss2.x;
         const dy = player.y - this.boss2.y;
         const baseAngle = Math.atan2(dy, dx);
 
-        const spreadRad = (this.shotgunSpreadDeg * Math.PI) / 180; // ±35°
+        const spreadRad = (this.shotgunSpreadDeg * Math.PI) / 180;
         const count = this.shotgunPelletCount;
-        const distance = this.shotgunDistance; // 780px
+        const distance = this.shotgunDistance;
         const speed = this.shotgunSpeed;
 
-        // Origin tembak: dari tengah gerombolan (bawah boss) — ikut skala growth
         const originX = this.boss2.x;
         const originY = this.boss2.y + 50 * this.boss2ScaleMultiplier;
 
         for (let i = 0; i < count; i++) {
-            // Jitter acak dalam range spread (akurasi lemah)
             const angle = baseAngle + (Math.random() * 2 - 1) * spreadRad;
 
             const pellet = this.add.image(originX, originY, 'sulfurOrb');
@@ -1230,7 +1268,6 @@ export default class CellDodgerScene extends Phaser.Scene {
             this.shotgunPellets.push(pellet);
         }
 
-        // Orb cincin/gerombolan hilang setelah menembak
         this.sulfurOrbs.forEach(o => {
             if (o && o.sprite && o.sprite.active) o.sprite.destroy();
         });
@@ -1239,7 +1276,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         console.log(`🟣 Shotgun fired! ${count} pellets, spread ±${this.shotgunSpreadDeg}°, jarak ${distance}px`);
     }
 
-    // 🟣 Cleanup peluru shotgun yang keluar layar
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     cleanupShotgunPellets() {
         if (this.shotgunPellets.length === 0) return;
         const camW = this.cameras.main.width;
@@ -1257,7 +1294,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🫧 BOSS 2 — AKHIR PERTARUNGAN
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     endBoss2Fight() {
         if (this.boss2) {
             this.tweens.killTweensOf(this.boss2);
@@ -1265,7 +1302,6 @@ export default class CellDodgerScene extends Phaser.Scene {
             this.boss2 = null;
         }
 
-        // 🟣 bersihkan cincin sulfur & peluru shotgun
         this.sulfurOrbs.forEach(o => {
             if (o && o.sprite && o.sprite.active) o.sprite.destroy();
         });
@@ -1280,15 +1316,406 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.sulfurOrbGlobalAngle = 0;
         this.sulfurCluster = [];
 
-        // 🔫 reset burst shotgun
         this.shotgunShotsFired = 0;
 
-        // 📈 reset growth
         this.boss2PhaseIndex = 0;
         this.boss2ScaleMultiplier = 1;
         this.sulfurOrbRadius = this.boss2GrowthPhases[0].orbRadius;
 
         console.log('🫧 BOSS FIGHT: Thiomargarita defeated!');
+    }
+
+    // ==========================================
+    // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: testing)
+    //    Diameter tetap, DIAM di tengah, hanya BADAN berputar PELAN mengikuti
+    //    player. MULUT (runcing): MACHINE GUN 3 barel tiap 0.5s saat streaming,
+    //    lalu RELOAD 7 detik (diam). Telegraf ungu 0.5s sebelum stream.
+    //    SAMPING: KIRI & KANAN aimed independen. 📊 Eskalasi 2 fase HP.
+    // ==========================================
+
+    // 📦 BOSS 3 — SPAWN
+    spawnPandoravirusBoss() {
+        if (this.boss3Spawned) return;
+        this.boss3Spawned = true;
+
+        const width = this.cameras.main.width;
+        const height = this.cameras.main.height;
+
+        this.boss3 = new PandoravirusBoss(this, width / 2, -150, width / 2, height / 2);
+    }
+
+    // 📦 BOSS 3 — CEK PELURU PLAYER MENGENA BOSS
+    checkBoss3Collision() {
+        if (!this.boss3 || !this.boss3.active) return;
+
+        const bossRadius = (this.boss3.displayWidth / 2) + 12;
+        let gotHit = false;
+
+        this.projectiles.children.iterate((bullet) => {
+            if (gotHit) return;
+            if (!bullet.active) return;
+
+            const dx = bullet.x - this.boss3.x;
+            const dy = bullet.y - this.boss3.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist < bossRadius) {
+                bullet.destroy();
+                gotHit = true;
+            }
+        });
+
+        if (gotHit) {
+            this.boss3.hp--;
+
+            this.boss3.setTint(0xff0000);
+            this.time.delayedCall(120, () => {
+                if (this.boss3 && this.boss3.active) {
+                    // 🟣 jika sedang telegraf ungu, kembalikan ke ungu (jangan clear)
+                    if (this.pandoraTelegrafOn) this.boss3.setTint(0xaa44ff);
+                    else this.boss3.clearTint();
+                }
+            });
+
+            if (this.boss3.hp <= 0) {
+                this.endBoss3Fight();
+            }
+        }
+    }
+
+    // 📊 BOSS 3 — ESKALASI FASE BERDASARKAN HP
+    //    Cek tiap frame: HP boss menentukan fase. Saat fase berubah → override
+    //    pandoraTrackSpeed, sideLeftInterval, sideRightInterval dari boss3Phases.
+    //    Machine gun (mainBurstInterval) TETAP 0.5s di semua fase.
+    //    Threshold: HP 80–41 → fase 1 | HP ≤ 40 → fase 2.
+    updateBoss3Phase() {
+        if (!this.boss3 || !this.boss3.active) return;
+
+        const hp = this.boss3.hp;
+        let targetPhase = 0;
+        if (hp <= this.boss3PhaseThreshold) targetPhase = 1;
+
+        if (targetPhase === this.boss3PhaseIndex) return;
+
+        // Fase berubah → override parameter turret/rotasi
+        this.boss3PhaseIndex = targetPhase;
+        const phase = this.boss3Phases[targetPhase];
+
+        this.pandoraTrackSpeed = phase.trackSpeed;
+        this.sideLeftInterval = phase.sideLeftInterval;
+        this.sideRightInterval = phase.sideRightInterval;
+
+        console.log(`📊 PANDORAVIRUS PHASE → fase ${targetPhase + 1} (rotasi ${phase.trackSpeed} rad/s, kiri ${phase.sideLeftInterval}ms, kanan ${phase.sideRightInterval}ms, HP ${hp})`);
+    }
+
+    // 📦 BOSS 3 — ROTASI BADAN PELAN MENGIKUTI PLAYER
+    //    Badan TIDAK pindah posisi, cuma muter di tempat. Kecepatan sudut
+    //    terbatas (pandoraTrackSpeed, di-override per fase) → player gerak cepat
+    //    bikin mulut KETINGGALAN = celah hidup. Fase 2 speed naik tapi masih telat.
+    updateBoss3Rotation() {
+        if (!this.boss3 || !this.boss3.active || !this.boss3.arrived) return;
+
+        // Arah dunia yang diinginkan untuk MULUT (ujung runcing).
+        // Gambar teardrop runcing ke ATAS = vektor maju lokal angle -PI/2.
+        // Setelah rotation R, maju dunia = R - PI/2. Kita mau itu = arah ke player.
+        // → R_target = atan2(dy,dx) + PI/2.
+        const dx = this.player.x - this.boss3.x;
+        const dy = this.player.y - this.boss3.y;
+        const targetRot = Math.atan2(dy, dx) + Math.PI / 2;
+
+        // Selisih sudut terpendek (-PI..PI)
+        let diff = targetRot - this.pandoraRotAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+
+        // Batasi step per frame = trackSpeed * dt (rotasi PELAN, speed per fase)
+        const delta = this.game.loop.delta; // ms
+        const maxStep = this.pandoraTrackSpeed * (delta / 1000);
+        if (diff > maxStep) diff = maxStep;
+        else if (diff < -maxStep) diff = -maxStep;
+
+        this.pandoraRotAngle += diff;
+        this.boss3.setRotation(this.pandoraRotAngle);
+    }
+
+    // 📦 BOSS 3 — STATE MACHINE MULUT (machine gun + reload) + SAMPING INDEPENDEN
+    //    MULUT : charging(telegraf 0.5s) → streaming(3.5s, burst 0.5s) →
+    //            reloading(7s, diam) → charging → ulang.
+    //    SAMPING: KIRI & KANAN aimed, interval di-override per fase (updateBoss3Phase).
+    //            Jalan terus di SEMUA state (independen dari mulut/reload).
+    updatePandoraFire() {
+        // Bersihkan peluru yatim (boss mati / destroy)
+        if (!this.boss3 || !this.boss3.active) {
+            if (this.pandoraPellets.length > 0) {
+                this.pandoraPellets.forEach(p => { if (p && p.active) p.destroy(); });
+                this.pandoraPellets = [];
+            }
+            return;
+        }
+
+        // Hanya aktif setelah boss tiba (selesai tween turun)
+        if (!this.boss3.arrived) return;
+
+        const delta = this.game.loop.delta; // ms
+        const now = this.time.now;
+        this.pandoraStateTimer += delta;
+
+        // 🔫 SAMPING — INDEPENDEN, jalan terus di semua state, aimed ke player.
+        //    Interval dibaca dari this.sideLeftInterval / this.sideRightInterval
+        //    yang di-override per fase oleh updateBoss3Phase().
+        if (now - this.lastSideLeftTime >= this.sideLeftInterval) {
+            this.lastSideLeftTime = now;
+            this.firePandoraSide('left');
+        }
+        if (now - this.lastSideRightTime >= this.sideRightInterval) {
+            this.lastSideRightTime = now;
+            this.firePandoraSide('right');
+        }
+
+        switch (this.pandoraState) {
+
+            case 'idle':
+                // Masuk charging begitu arrived
+                this.pandoraState = 'charging';
+                this.pandoraStateTimer = 0;
+                this.pandoraTelegrafOn = true;
+                this.boss3.setTint(0xaa44ff); // 🟣 telegraf seluruh badan ungu
+                console.log('📦 Pandoravirus: CHARGING (telegraf ungu 0.5s)');
+                break;
+
+            case 'charging':
+                if (this.pandoraStateTimer >= this.pandoraTelegrafLead) {
+                    this.pandoraTelegrafOn = false;
+                    this.boss3.clearTint();
+                    this.pandoraState = 'streaming';
+                    this.pandoraStateTimer = 0;
+                    this.lastMainBurstTime = 0; // burst pertama langsung
+                    console.log('📦 Pandoravirus: STREAMING (machine gun 3 barel / 0.5s, 3.5s)');
+                }
+                break;
+
+            case 'streaming':
+                // Machine gun: burst 3 barel tiap 0.5s (interval TETAP semua fase)
+                if (now - this.lastMainBurstTime >= this.mainBurstInterval) {
+                    this.lastMainBurstTime = now;
+                    this.firePandoraMain();
+                }
+                if (this.pandoraStateTimer >= this.streamDuration) {
+                    this.pandoraState = 'reloading';
+                    this.pandoraStateTimer = 0;
+                    console.log('📦 Pandoravirus: RELOADING (7s, mulut diam — samping tetap jalan)');
+                }
+                break;
+
+            case 'reloading':
+                // Mulut diam (tidak tembak). Samping tetap jalan (di atas).
+                if (this.pandoraStateTimer >= this.reloadDuration) {
+                    this.pandoraState = 'charging';
+                    this.pandoraStateTimer = 0;
+                    this.pandoraTelegrafOn = true;
+                    this.boss3.setTint(0xaa44ff);
+                    console.log('📦 Pandoravirus: CHARGING (telegraf ungu 0.5s)');
+                }
+                break;
+        }
+    }
+
+    // 📦 TURRET MULUT — 3 barel PARALEL dari ujung runcing, arah ikut rotasi badan.
+    //    Dipanggil tiap 0.5s SAAT streaming (machine gun). Interval TETAP semua fase.
+    firePandoraMain() {
+        if (!this.boss3 || !this.boss3.active) return;
+
+        // Arah dunia mulut = rotasi badan - PI/2 (karena gambar runcing ke atas)
+        const a = this.pandoraRotAngle - Math.PI / 2;
+        const dirX = Math.cos(a);
+        const dirY = Math.sin(a);
+        // Tegak lurus (untuk sebar 3 barel paralel)
+        const perpX = -dirY;
+        const perpY = dirX;
+
+        // Origin di ujung runcing (mulut)
+        const reach = (this.boss3.displayHeight / 2) * 0.85;
+        const mx = this.boss3.x + dirX * reach;
+        const my = this.boss3.y + dirY * reach;
+
+        const off = this.mainBurstBarelOffset;
+        const offsets = [-off, 0, off];
+        const travel = 1200; // jarak tempuh peluru (cukup menyeberang layar)
+        const duration = (travel / this.pelletSpeed) * 1000;
+
+        for (let i = 0; i < offsets.length; i++) {
+            const o = offsets[i];
+            const sx = mx + perpX * o;
+            const sy = my + perpY * o;
+
+            const p = this.add.image(sx, sy, 'pandoraPellet');
+            p.setDepth(18);
+            p.setScale(0.8);
+
+            const tx = sx + dirX * travel;
+            const ty = sy + dirY * travel;
+
+            this.tweens.add({
+                targets: p,
+                x: tx,
+                y: ty,
+                duration: duration,
+                ease: 'Linear',
+                onComplete: () => { if (p.active) p.destroy(); }
+            });
+
+            this.pandoraPellets.push(p);
+        }
+    }
+
+    // 📦 TURRET SAMPING — INDEPENDEN dari rotasi badan, aimed/MENGEJAR player.
+    //    side='left'  → origin sisi kiri badan (dunia-tetap), interval per fase.
+    //    side='right' → origin sisi kanan badan (dunia-tetap), interval per fase.
+    firePandoraSide(side) {
+        if (!this.boss3 || !this.boss3.active) return;
+
+        const player = this.player;
+        if (!player || !player.active) return;
+
+        // Origin di sisi kiri/kanan badan (dunia-tetap horizontal, boss diam di tengah)
+        const sideReach = (this.boss3.displayWidth / 2) * 0.8;
+        const sign = side === 'left' ? -1 : 1;
+        const sx = this.boss3.x + sign * sideReach;
+        const sy = this.boss3.y;
+
+        // 🎯 ARAH = aim/MENGEJAR player (independen dari hadap badan)
+        const dx = player.x - sx;
+        const dy = player.y - sy;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const aimX = dx / dist;
+        const aimY = dy / dist;
+
+        const travel = 1200;
+        const duration = (travel / this.pelletSpeed) * 1000;
+
+        const p = this.add.image(sx, sy, 'pandoraPellet');
+        p.setDepth(18);
+        p.setScale(0.7);
+
+        const tx = sx + aimX * travel;
+        const ty = sy + aimY * travel;
+
+        this.tweens.add({
+            targets: p,
+            x: tx,
+            y: ty,
+            duration: duration,
+            ease: 'Linear',
+            onComplete: () => { if (p.active) p.destroy(); }
+        });
+
+        this.pandoraPellets.push(p);
+    }
+
+    // 📦 Cleanup peluru Pandoravirus yang keluar layar
+    cleanupPandoraPellets() {
+        if (this.pandoraPellets.length === 0) return;
+        const camW = this.cameras.main.width;
+        const camH = this.cameras.main.height;
+        for (let i = this.pandoraPellets.length - 1; i >= 0; i--) {
+            const p = this.pandoraPellets[i];
+            if (!p || !p.active) {
+                this.pandoraPellets.splice(i, 1);
+                continue;
+            }
+            if (p.x < -50 || p.x > camW + 50 || p.y < -50 || p.y > camH + 50) {
+                p.destroy();
+                this.pandoraPellets.splice(i, 1);
+            }
+        }
+    }
+
+    // 📦 CEK TABRAKAN PELURU UNGU vs PLAYER (DAMAGE AKTIF)
+    //    Aturan global: tameng -1 dulu, habis → HP -1 + blink. Cooldown 500ms.
+    checkPandoraCollision() {
+        if (this.isGameOver || this.isPaused) return;
+        if (!this.boss3 || !this.boss3.active) return;
+
+        const now = this.time.now;
+        if (now - this.lastPandoraHitTime < this.pandoraHitCooldown) return;
+
+        const playerRadius = (this.player.displayWidth / 2);
+        const pelletRadius = 9 * 0.8 + 4; // ~11px (scale 0.8 + margin)
+        let hit = false;
+
+        for (let i = this.pandoraPellets.length - 1; i >= 0; i--) {
+            const p = this.pandoraPellets[i];
+            if (!p || !p.active) continue;
+
+            const dx = this.player.x - p.x;
+            const dy = this.player.y - p.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist < playerRadius + pelletRadius) {
+                this.applyPandoraDamage();
+                p.destroy();
+                this.pandoraPellets.splice(i, 1);
+                hit = true;
+                break; // 1 hit per frame (cooldown handle sisanya)
+            }
+        }
+
+        if (hit) {
+            this.lastPandoraHitTime = now;
+        }
+    }
+
+    // 📦 Helper: apply damage dari peluru ungu boss 3 (shield dulu, lalu HP)
+    applyPandoraDamage() {
+        if (this.shieldLevel > 0) {
+            this.breakShieldLayer();
+        } else {
+            this.playerHP = Math.max(0, this.playerHP - 1);
+            this.updateHUD();
+
+            this.player.setTint(0xff0000);
+            this.time.delayedCall(200, () => {
+                if (this.player.active) this.player.clearTint();
+            });
+
+            if (this.playerHP <= 0) {
+                this.showContinueScreen();
+            }
+        }
+    }
+
+    // 📦 BOSS 3 — AKHIR PERTARUNGAN
+    endBoss3Fight() {
+        if (this.boss3) {
+            this.tweens.killTweensOf(this.boss3);
+            this.boss3.clearTint();
+            this.boss3.destroy();
+            this.boss3 = null;
+        }
+
+        // bersihkan peluru pandora
+        this.pandoraPellets.forEach(p => {
+            if (p && p.active) p.destroy();
+        });
+        this.pandoraPellets = [];
+
+        // reset state machine mulut + telegraf + rotasi + timer samping + cooldown
+        this.pandoraState = 'idle';
+        this.pandoraStateTimer = 0;
+        this.pandoraRotAngle = 0;
+        this.pandoraTelegrafOn = false;
+        this.lastMainBurstTime = 0;
+        this.lastSideLeftTime = 0;
+        this.lastSideRightTime = 0;
+        this.lastPandoraHitTime = 0;
+
+        // 📊 reset fase ke fase 1 + override parameter balik ke fase 1
+        this.boss3PhaseIndex = 0;
+        this.pandoraTrackSpeed = this.boss3Phases[0].trackSpeed;
+        this.sideLeftInterval = this.boss3Phases[0].sideLeftInterval;
+        this.sideRightInterval = this.boss3Phases[0].sideRightInterval;
+
+        console.log('📦 BOSS FIGHT: Pandoravirus defeated!');
     }
 
     spawnDNA() {
@@ -1457,6 +1884,13 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.time.delayedCall(3000, () => { if (bullet.active) bullet.destroy(); });
     }
 
+    shootSixth() {
+        const bullet = this.projectiles.create(this.player.x, this.player.y + 30, 'bulletYellowGreen');
+        bullet.setDepth(4);
+        bullet.setVelocityY(500);
+        this.time.delayedCall(3000, () => { if (bullet.active) bullet.destroy(); });
+    }
+
     hitObstacleWithBullet(bullet, obstacle) {
         if (!bullet.active || !obstacle.active) return;
 
@@ -1488,10 +1922,18 @@ export default class CellDodgerScene extends Phaser.Scene {
         // ==========================================
 
         // ==========================================
-        // 🫧 BOSS 2 — THIOMARGARITA (AKTIF: 2 KILL untuk testing)
+        // 🗂️ DIARSIPKAN — Trigger spawn Thiomargarita (Boss 2)
         // ==========================================
-        if (!this.boss2Spawned && this.bacteriaKillCount >= this.boss2KillThreshold) {
-            this.spawnThiomargaritaBoss();
+        // if (!this.boss2Spawned && this.bacteriaKillCount >= this.boss2KillThreshold) {
+        //     this.spawnThiomargaritaBoss();
+        // }
+        // ==========================================
+
+        // ==========================================
+        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: 2 KILL untuk testing)
+        // ==========================================
+        if (!this.boss3Spawned && this.bacteriaKillCount >= this.boss3KillThreshold) {
+            this.spawnPandoravirusBoss();
         }
         // ==========================================
 
@@ -1610,6 +2052,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.lastAdvancedShotTime = 0;
         this.lastQuadShotTime = 0;
         this.lastPentaShotTime = 0;
+        this.lastSixthShotTime = 0;
 
         // 🗂️ DIARSIPKAN — reset Mimivirus (Boss 1)
         this.bossSpawned = false;
@@ -1627,7 +2070,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.virusDuplicates = [];
         this.lastVirusSpawnTime = 0;
 
-        // 🫧 BOSS 2 — reset Thiomargarita
+        // 🗂️ DIARSIPKAN — reset Thiomargarita (Boss 2)
         this.boss2Spawned = false;
 
         if (this.boss2) {
@@ -1636,7 +2079,7 @@ export default class CellDodgerScene extends Phaser.Scene {
             this.boss2 = null;
         }
 
-        // 🟣 reset cincin sulfur + state machine + peluru shotgun
+        // 🟣 reset cincin sulfur + state machine + peluru shotgun (Boss 2)
         this.sulfurOrbs.forEach(o => {
             if (o && o.sprite && o.sprite.active) o.sprite.destroy();
         });
@@ -1651,16 +2094,42 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.sulfurOrbGlobalAngle = 0;
         this.sulfurCluster = [];
 
-        // 🔫 reset burst shotgun
         this.shotgunShotsFired = 0;
 
-        // 📈 reset growth
         this.boss2PhaseIndex = 0;
         this.boss2ScaleMultiplier = 1;
         this.sulfurOrbRadius = this.boss2GrowthPhases[0].orbRadius;
 
-        // ⏱️ reset cooldown sulfur
         this.lastSulfurHitTime = 0;
+
+        // 📦 reset Pandoravirus (Boss 3)
+        this.boss3Spawned = false;
+
+        if (this.boss3) {
+            this.tweens.killTweensOf(this.boss3);
+            this.boss3.clearTint();
+            this.boss3.destroy();
+            this.boss3 = null;
+        }
+
+        this.pandoraPellets.forEach(p => {
+            if (p && p.active) p.destroy();
+        });
+        this.pandoraPellets = [];
+        this.pandoraState = 'idle';
+        this.pandoraStateTimer = 0;
+        this.pandoraRotAngle = 0;
+        this.pandoraTelegrafOn = false;
+        this.lastMainBurstTime = 0;
+        this.lastSideLeftTime = 0;
+        this.lastSideRightTime = 0;
+        this.lastPandoraHitTime = 0;
+
+        // 📊 reset fase boss 3 ke fase 1 + override parameter balik ke fase 1
+        this.boss3PhaseIndex = 0;
+        this.pandoraTrackSpeed = this.boss3Phases[0].trackSpeed;
+        this.sideLeftInterval = this.boss3Phases[0].sideLeftInterval;
+        this.sideRightInterval = this.boss3Phases[0].sideRightInterval;
 
         this.playerHP = this.maxHP;
         this.isGameOver = false;
@@ -1996,20 +2465,7 @@ class VirusDuplicate extends Phaser.GameObjects.Image {
 // =================================================================
 
 // =================================================================
-// 🫧 BOSS 2 — CLASS THIOMARGARITA (AKTIF)
-// =================================================================
-// Boss Thiomargarita (bakteri mutiara putih):
-// • Spawn dari atas layar (y = -150), bergerak ke tengah layar via TWEEN.
-// • 🌀 PATROL: bergerak acak di SELURUH LAYAR (lebih luas dari Mimivirus).
-//   Zona: X [100, width-100], Y [100, height-100].
-// • 📈 GROWTH (dikelola scene.updateBoss2Growth()):
-//   HP 120–71 → 0.22 + shotgun 1× | HP 70–36 → 0.40 + shotgun 2× | HP ≤35 → 0.55 + shotgun 3×
-//   (jeda antar burst shotgun = 2 detik)
-// • ❤️ HP = 120 (butuh 120 tembakan untuk mati).
-// • 💥 EFEK DAMAGE: Setiap kali kena tembakan, boss berkedip MERAH TERANG.
-// • ⚠️ Key texture = 'bossThiomargarita' (WAJIB sama dgn boot-scene.js).
-// • 🟣 Cincin sulfur ungu (DAMAGE AKTIF) dikelola oleh scene.updateSulfurOrbit()
-//   + scene.checkSulfurCollision().
+// 🗂️ BOSS FIGHT — CLASS THIOMARGARITA (DIARSIPKAN sebagai template Boss 2)
 // =================================================================
 class ThiomargaritaBoss extends Phaser.GameObjects.Image {
     constructor(scene, startX, startY, targetX, targetY) {
@@ -2077,5 +2533,61 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
             }
         });
     }
+}
+// =================================================================
+
+// =================================================================
+// 📦 BOSS 3 — CLASS PANDORAVIRUS (AKTIF: testing)
+// =================================================================
+// Boss Pandoravirus (virus raksasa berbentuk tetes air / amphora):
+// • Spawn dari atas layar (y = -150), bergerak ke TENGAH layar via TWEEN.
+// • 🛑 DIAM TOTAL di tengah — TIDAK patrol, TIDAK ngejar lokasi, TIDAK growth.
+//   Yang bergerak hanya ROTASI BADANNYA (dikelola scene.updateBoss3Rotation(),
+//   speed di-override per fase oleh scene.updateBoss3Phase()).
+// • 📏 Scale 0.45 TETAP (besar & jelas, tapi masih ada ruang dodge).
+// • ❤️ HP = 80 (TESTING). 📊 Eskalasi 2 fase: HP ≤ 40 → fase 2 (rotasi & samping
+//   lebih cepat, machine gun tetap 0.5s).
+// • 💥 EFEK DAMAGE: Setiap kena tembakan, boss berkedip MERAH TERANG
+//   (jika sedang telegraf ungu, blink merah lalu ungu kembali).
+// • ⚠️ Key texture = 'bossPandoravirus' (WAJIB sama dgn boot-scene.js,
+//   file pandoravirus.png 381×578).
+// • 📦 Turret (mulut machine gun 0.5s + reload 7s; samping kiri/kanan aimed
+//   independen, interval per fase) dikelola oleh scene.updatePandoraFire() +
+//   scene.checkPandoraCollision().
+// =================================================================
+class PandoravirusBoss extends Phaser.GameObjects.Image {
+    constructor(scene, startX, startY, targetX, targetY) {
+        super(scene, startX, startY, 'bossPandoravirus');
+        scene.add.existing(this);
+
+        this.targetX = targetX;
+        this.targetY = targetY;
+        this.arrived = false;
+
+        // ❤️ HP BOSS = 80 (TESTING)
+        this.hp = 80;
+        this.maxHp = 80;
+
+        // 📏 Scale 0.45 TETAP (tidak growth). Gambar teardrop runcing ke ATAS.
+        this.setScale(0.45);
+        this.setDepth(20);
+
+        // ✅ MOVEMENT VIA TWEEN — turun ke tengah layar, lalu DIAM (rotasi saja)
+        scene.tweens.add({
+            targets: this,
+            y: this.targetY,
+            x: this.targetX,
+            duration: 1500,
+            ease: 'Sine.easeInOut',
+            onComplete: () => {
+                this.arrived = true;
+                console.log('📦 BOSS FIGHT: Pandoravirus arrived → DIAM di tengah, badan berputar pelan');
+            }
+        });
+
+        console.log('📦 BOSS FIGHT: Pandoravirus spawned!');
+    }
+    // CATATAN: TIDAK ada patrolMove() — boss ini DIAM, hanya rotasi badan
+    // yang diatur scene.updateBoss3Rotation() (speed per fase, masih telat).
 }
 // =================================================================
