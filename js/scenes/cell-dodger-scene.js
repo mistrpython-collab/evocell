@@ -54,54 +54,36 @@
  *    - Class ThiomargaritaBoss & semua fungsi sulfur ring: UTUH.
  *    - TRIGGER SPAWN + pemanggilan update(): DIKOMENTARI.
  *
- *  📦 BOSS 3 — PANDORAVIRUS (AKTIF: Trigger 2 Kill untuk testing)
- *  • Muncul saat player membunuh 2 musuh bakteri (testing mode).
- *    (Boss 1 & 2 sudah diarsip → di 2 kill hanya Boss 3 yang spawn.)
- *  • Spawn dari atas layar (y = -150), BERGERAK TURUN via TWEEN ke tengah layar.
- *  • 🛑 DIAM TOTAL di tengah (TIDAK patrol, TIDAK ngejar lokasi, TIDAK growth).
- *    Yang bergerak hanya ROTASI BADANNYA.
- *  • 🔄 ROTASI BADAN (inti mekanik — "kapal perang turret"):
- *      Badan berputar PELAN mengikuti player → ujung runcing ("mulut") mengarah
- *      ke player. Karena lambat, player yang gerak bikin mulut KETINGGALAN =
- *      celah hidup. Kecepatan rotasi berubah per FASE HP (lihat 📊 di bawah).
- *  • 🔫 MULUT (depan runcing, ikut rotasi badan) — MACHINE GUN + RELOAD:
- *      • STREAMING : burst 3 barel PARALEL (±18px) tiap 0.5 DETIK (machine gun),
- *                    selama ~3.5 detik (≈7 burst). Peluru ungu bola, 350px/s.
- *      • RELOADING : setelah stream selesai, boss DIAM TIDAK bisa tembak mulut
- *                    selama 7 DETIK (reload). Jendela player balas menyerang.
- *      • Siklus: charging(telegraf 0.5s) → streaming(3.5s) → reloading(7s) → ulang.
- *      • Machine gun interval TETAP 0.5s di semua fase (tidak berubah per fase).
- *  • 🟣 TELEGRAF: SELURUH badan tint UNGU 0.5s SEBELUM stream mulut mulai.
- *  • 🔫 SAMPING KIRI + KANAN (INDEPENDEN dari rotasi badan — "mengejar player"):
- *      • Aim/MENGEJAR player (di-aim ke posisi player saat ditembakkan).
- *      • Origin tetap di sisi kiri/kanan badan (dunia-tetap, boss diam).
- *      • Interval berubah per FASE HP (lihat 📊 di bawah). Jalan terus di semua state.
- *  • 📊 FASE BERDASARKAN HP (threshold HP ≤ 40 → fase 2):
- *      • FASE 1 (HP 80–41): rotasi 0.45 rad/s (~26°/s), kiri 1s, kanan 2s.
- *      • FASE 2 (HP ≤ 40) : rotasi 0.70 rad/s (~40°/s, lebih cepat TAPI masih
- *                           telat mengejar player = celah hidup menyempit),
- *                           kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
- *      • Transisi instan saat HP menembus threshold (tanpa tween ukuran).
- *  • 💥 DAMAGE RULE (global): peluru ungu MENGENA player = -1 tameng (jika ada),
- *    atau -1 HP player (jika tameng habis). Peluru hancur setelah kena
- *    (1x damage). Cooldown 500ms antar hit (anti-spam).
- *  • 📉 FASE BOSS AKTIF: Saat boss aktif (Mimivirus/Thiomargarita/Pandoravirus),
- *    spawn bakteri biasa DITURUNKAN DRASTIS (~15% peluang).
- *  • ❤️ Boss punya 80 HP (TESTING — cepat tahu benar/tidak).
- *  • 💥 EFEK DAMAGE: Setiap kena tembakan, boss berkedip MERAH TERANG
- *    (jika sedang telegraf ungu, blink merah lalu ungu kembali).
- *  • ⚠️ Key texture = 'bossPandoravirus' (WAJIB sama dgn boot-scene.js,
- *    file pandoravirus.png 381×578).
- *  • 🆚 ORISINALITAS: TIDAK mengulang Boss 1 (minion homing) maupun Boss 2
- *    (shotgun radial + growth + patrol). Boss 3 = diam + rotasi track-lambat
- *    + machine gun mulut 0.5s dengan reload 7s + samping aimed independen +
- *    eskalasi 2 fase HP.
+ *  🗂️ STATUS ARSIP — BOSS FIGHT (PANDORAVIRUS)
+ *  • Pandoravirus (Boss 3) DIARSIPKAN sebagai template multi-boss.
+ *    - Class PandoravirusBoss & semua fungsi turret/rotasi/fase: UTUH.
+ *    - TRIGGER SPAWN + 6 pemanggilan update(): DIKOMENTARI.
+ *  • Mekanik (dokumentasi template, TIDAK aktif):
+ *    - Spawn dari atas (y = -150) → tween turun ke tengah layar → DIAM total.
+ *    - 🛑 Tidak patrol, tidak ngejar lokasi, tidak growth. Hanya ROTASI BADAN.
+ *    - 🔄 Rotasi badan PELAN mengikuti player (ujung runcing = "mulut").
+ *      Player gerak cepat bikin mulut KETINGGALAN = celah hidup.
+ *    - 🔫 MULUT (runcing, ikut rotasi): MACHINE GUN 3 barel paralel (±18px)
+ *      tiap 0.5s selama ~3.5s → RELOAD 7s (diam) → ulang.
+ *      Siklus: charging(telegraf ungu 0.5s) → streaming(3.5s) → reloading(7s).
+ *    - 🟣 TELEGRAF: seluruh badan tint UNGU 0.5s sebelum stream mulut.
+ *    - 🔫 SAMPING KIRI + KANAN (independen rotasi): aimed/MENGEJAR player.
+ *      Origin sisi badan dunia-tetap. Interval per fase HP.
+ *    - 📊 2 FASE HP (threshold ≤ 40 → fase 2):
+ *        fase 1: rotasi 0.45 rad/s, kiri 1s, kanan 2s.
+ *        fase 2: rotasi 0.70 rad/s (lebih cepat tapi masih telat),
+ *                kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
+ *    - 💥 DAMAGE: peluru ungu kena player = -1 tameng / -1 HP. Cooldown 500ms.
+ *    - ❤️ HP = 80 (testing). 💥 Blink MERAH saat kena (telegraf ungu tetap).
+ *    - ⚠️ Key texture = 'bossPandoravirus' (pandoravirus.png 381×578).
+ *    - 🆚 Orisinal: tidak ulang Boss 1 (minion homing) / Boss 2 (shotgun radial
+ *      + growth + patrol).
  *
  *  📏 HIERARKI UKURAN BOSS (mengikuti sains dunia nyata):
  *    Mimivirus        → 0.4  (paling kecil) — DIARSIPKAN
  *    Thiomargarita    → 0.22 → 0.40 → 0.55 — DIARSIPKAN
- *    Pandoravirus     → 0.45 (Boss 3 — AKTIF testing, ukuran tetap)
- *    Epulo            → 1.5  (paling besar) — (Boss 4 — akan dibuat)
+ *    Pandoravirus     → 0.45 (Boss 3 — DIARSIPKAN, ukuran tetap)
+ *    Epulo            → 1.5  (paling besar) — (Boss 4 — AKTIF berikutnya)
  * ═══════════════════════════════════════════════════════════════
  */
 
@@ -272,7 +254,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.sulfurHitCooldown = 500;      // 🗂️ DIARSIPKAN
 
         // ==========================================
-        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: testing 2 kill)
+        // 🗂️ BOSS 3 — PANDORAVIRUS (DIARSIPKAN: template Boss 3)
         //    Diameter tetap 0.45, DIAM di tengah, hanya BADAN berputar PELAN
         //    mengikuti player (rotasi lambat = celah hidup).
         //    MULUT (runcing): MACHINE GUN 3 barel tiap 0.5s saat streaming,
@@ -282,47 +264,48 @@ export default class CellDodgerScene extends Phaser.Scene {
         //      fase 1: rotasi 0.45 rad/s, kiri 1s, kanan 2s.
         //      fase 2: rotasi 0.70 rad/s (lebih cepat tapi masih telat),
         //              kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
+        //    ⚠️ TRIGGER SPAWN + 6 pemanggilan update(): DIKOMENTARI → tidak muncul.
         // ==========================================
-        this.boss3KillThreshold = 2;       // ✅ AKTIF: Boss 3 muncul setelah 2 kill
-        this.boss3Spawned = false;
-        this.boss3 = null;
+        this.boss3KillThreshold = 2;       // 🗂️ DIARSIPKAN (template Boss 3)
+        this.boss3Spawned = false;         // 🗂️ DIARSIPKAN
+        this.boss3 = null;                 // 🗂️ DIARSIPKAN
 
-        this.pandoraPellets = [];          // peluru ungu bola aktif (DAMAGE AKTIF)
-        this.pandoraRotAngle = 0;          // rotasi sprite badan (rad). 0 = mulut ke atas
-        this.pandoraTrackSpeed = 0.45;     // rad/detik — DI-OVERRIDE per fase (lihat boss3Phases)
-        this.pelletSpeed = 350;            // px/detik
+        this.pandoraPellets = [];          // 🗂️ DIARSIPKAN
+        this.pandoraRotAngle = 0;          // 🗂️ DIARSIPKAN
+        this.pandoraTrackSpeed = 0.45;     // 🗂️ DIARSIPKAN
+        this.pelletSpeed = 350;            // 🗂️ DIARSIPKAN
 
         // 🔫 MULUT — machine gun + reload (interval machine gun TETAP 0.5s semua fase)
-        this.mainBurstInterval = 500;      // 0.5 DETIK antar burst (machine gun)
-        this.mainBurstBarelOffset = 18;    // px jarak antar 3 barel (paralel)
-        this.streamDuration = 3500;        // 3.5 DETIK streaming (≈7 burst)
-        this.reloadDuration = 7000;        // 7 DETIK reload (mulut diam)
+        this.mainBurstInterval = 500;      // 🗂️ DIARSIPKAN
+        this.mainBurstBarelOffset = 18;    // 🗂️ DIARSIPKAN
+        this.streamDuration = 3500;        // 🗂️ DIARSIPKAN
+        this.reloadDuration = 7000;        // 🗂️ DIARSIPKAN
 
         // 🔫 SAMPING — independen, aimed ke player (interval DI-OVERRIDE per fase)
-        this.sideLeftInterval = 1000;      // KIRI — fase 1 default, override per fase
-        this.sideRightInterval = 2000;     // KANAN — fase 1 default, override per fase
+        this.sideLeftInterval = 1000;      // 🗂️ DIARSIPKAN
+        this.sideRightInterval = 2000;     // 🗂️ DIARSIPKAN
 
         // 🟣 Telegraf mulut (ungu 0.5s sebelum stream)
-        this.pandoraTelegrafOn = false;
-        this.pandoraTelegrafLead = 500;    // ms sebelum stream, badan ungu
+        this.pandoraTelegrafOn = false;    // 🗂️ DIARSIPKAN
+        this.pandoraTelegrafLead = 500;    // 🗂️ DIARSIPKAN
 
         // State machine mulut: idle|charging|streaming|reloading
-        this.pandoraState = 'idle';
-        this.pandoraStateTimer = 0;
-        this.lastMainBurstTime = 0;
-        this.lastSideLeftTime = 0;
-        this.lastSideRightTime = 0;
+        this.pandoraState = 'idle';        // 🗂️ DIARSIPKAN
+        this.pandoraStateTimer = 0;        // 🗂️ DIARSIPKAN
+        this.lastMainBurstTime = 0;        // 🗂️ DIARSIPKAN
+        this.lastSideLeftTime = 0;         // 🗂️ DIARSIPKAN
+        this.lastSideRightTime = 0;        // 🗂️ DIARSIPKAN
 
         // ⏱️ Cooldown damage peluru ungu boss 3
-        this.lastPandoraHitTime = 0;
-        this.pandoraHitCooldown = 500;     // ms
+        this.lastPandoraHitTime = 0;       // 🗂️ DIARSIPKAN
+        this.pandoraHitCooldown = 500;     // 🗂️ DIARSIPKAN
 
         // 📊 BOSS 3 — FASE BERDASARKAN HP (eskalisasi)
         //    Fase 1 (HP 80–41): rotasi 0.45 rad/s, kiri 1s, kanan 2s.
         //    Fase 2 (HP ≤ 40) : rotasi 0.70 rad/s (lebih cepat tapi masih telat),
         //                       kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
-        this.boss3PhaseIndex = 0;          // fase aktif saat ini (0 atau 1)
-        this.boss3PhaseThreshold = 40;     // HP ≤ nilai ini → masuk fase 2 (index 1)
+        this.boss3PhaseIndex = 0;          // 🗂️ DIARSIPKAN
+        this.boss3PhaseThreshold = 40;     // 🗂️ DIARSIPKAN
         this.boss3Phases = [
             { trackSpeed: 0.45, sideLeftInterval: 1000, sideRightInterval: 2000 },  // fase 1
             { trackSpeed: 0.70, sideLeftInterval: 500,  sideRightInterval: 1000 }   // fase 2
@@ -638,14 +621,14 @@ export default class CellDodgerScene extends Phaser.Scene {
         // this.checkSulfurCollision();  // 💥 cek tabrakan peluru ungu vs player
 
         // ==========================================
-        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: testing)
+        // 🗂️ BOSS 3 — PANDORAVIRUS (DIARSIPKAN)
         // ==========================================
-        this.checkBoss3Collision();        // ❤️ peluru player vs boss (turunkan HP)
-        this.updateBoss3Phase();           // 📊 eskalasi fase berdasarkan HP
-        this.updateBoss3Rotation();        // 🔄 rotasi badan mengikuti player (speed per fase)
-        this.updatePandoraFire();          // 🔫 machine gun mulut 0.5s + reload 7s + samping aimed
-        this.cleanupPandoraPellets();      // 📦 buang peluru keluar layar
-        this.checkPandoraCollision();      // 💥 tabrakan peluru ungu vs player
+        // this.checkBoss3Collision();        // ❤️ peluru player vs boss (turunkan HP)
+        // this.updateBoss3Phase();           // 📊 eskalasi fase berdasarkan HP
+        // this.updateBoss3Rotation();        // 🔄 rotasi badan mengikuti player (speed per fase)
+        // this.updatePandoraFire();          // 🔫 machine gun mulut 0.5s + reload 7s + samping aimed
+        // this.cleanupPandoraPellets();      // 📦 buang peluru keluar layar
+        // this.checkPandoraCollision();      // 💥 tabrakan peluru ungu vs player
 
         // Difficulty scaling
         this.difficultyTimer++;
@@ -1326,14 +1309,15 @@ export default class CellDodgerScene extends Phaser.Scene {
     }
 
     // ==========================================
-    // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: testing)
+    // 🗂️ BOSS 3 — PANDORAVIRUS (DIARSIPKAN)
+    //    Semua fungsi tetap utuh sebagai template Boss 3.
     //    Diameter tetap, DIAM di tengah, hanya BADAN berputar PELAN mengikuti
     //    player. MULUT (runcing): MACHINE GUN 3 barel tiap 0.5s saat streaming,
     //    lalu RELOAD 7 detik (diam). Telegraf ungu 0.5s sebelum stream.
     //    SAMPING: KIRI & KANAN aimed independen. 📊 Eskalasi 2 fase HP.
     // ==========================================
 
-    // 📦 BOSS 3 — SPAWN
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     spawnPandoravirusBoss() {
         if (this.boss3Spawned) return;
         this.boss3Spawned = true;
@@ -1344,7 +1328,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.boss3 = new PandoravirusBoss(this, width / 2, -150, width / 2, height / 2);
     }
 
-    // 📦 BOSS 3 — CEK PELURU PLAYER MENGENA BOSS
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     checkBoss3Collision() {
         if (!this.boss3 || !this.boss3.active) return;
 
@@ -1383,6 +1367,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📊 BOSS 3 — ESKALASI FASE BERDASARKAN HP
     //    Cek tiap frame: HP boss menentukan fase. Saat fase berubah → override
     //    pandoraTrackSpeed, sideLeftInterval, sideRightInterval dari boss3Phases.
@@ -1408,6 +1393,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         console.log(`📊 PANDORAVIRUS PHASE → fase ${targetPhase + 1} (rotasi ${phase.trackSpeed} rad/s, kiri ${phase.sideLeftInterval}ms, kanan ${phase.sideRightInterval}ms, HP ${hp})`);
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 BOSS 3 — ROTASI BADAN PELAN MENGIKUTI PLAYER
     //    Badan TIDAK pindah posisi, cuma muter di tempat. Kecepatan sudut
     //    terbatas (pandoraTrackSpeed, di-override per fase) → player gerak cepat
@@ -1438,6 +1424,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.boss3.setRotation(this.pandoraRotAngle);
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 BOSS 3 — STATE MACHINE MULUT (machine gun + reload) + SAMPING INDEPENDEN
     //    MULUT : charging(telegraf 0.5s) → streaming(3.5s, burst 0.5s) →
     //            reloading(7s, diam) → charging → ulang.
@@ -1520,6 +1507,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 TURRET MULUT — 3 barel PARALEL dari ujung runcing, arah ikut rotasi badan.
     //    Dipanggil tiap 0.5s SAAT streaming (machine gun). Interval TETAP semua fase.
     firePandoraMain() {
@@ -1568,6 +1556,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 TURRET SAMPING — INDEPENDEN dari rotasi badan, aimed/MENGEJAR player.
     //    side='left'  → origin sisi kiri badan (dunia-tetap), interval per fase.
     //    side='right' → origin sisi kanan badan (dunia-tetap), interval per fase.
@@ -1612,6 +1601,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.pandoraPellets.push(p);
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 Cleanup peluru Pandoravirus yang keluar layar
     cleanupPandoraPellets() {
         if (this.pandoraPellets.length === 0) return;
@@ -1630,6 +1620,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 CEK TABRAKAN PELURU UNGU vs PLAYER (DAMAGE AKTIF)
     //    Aturan global: tameng -1 dulu, habis → HP -1 + blink. Cooldown 500ms.
     checkPandoraCollision() {
@@ -1665,6 +1656,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 Helper: apply damage dari peluru ungu boss 3 (shield dulu, lalu HP)
     applyPandoraDamage() {
         if (this.shieldLevel > 0) {
@@ -1684,6 +1676,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
+    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 BOSS 3 — AKHIR PERTARUNGAN
     endBoss3Fight() {
         if (this.boss3) {
@@ -1930,11 +1923,11 @@ export default class CellDodgerScene extends Phaser.Scene {
         // ==========================================
 
         // ==========================================
-        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF: 2 KILL untuk testing)
+        // 🗂️ DIARSIPKAN — Trigger spawn Pandoravirus (Boss 3)
         // ==========================================
-        if (!this.boss3Spawned && this.bacteriaKillCount >= this.boss3KillThreshold) {
-            this.spawnPandoravirusBoss();
-        }
+        // if (!this.boss3Spawned && this.bacteriaKillCount >= this.boss3KillThreshold) {
+        //     this.spawnPandoravirusBoss();
+        // }
         // ==========================================
 
         this.killsInCurrentTier++;
@@ -2102,7 +2095,7 @@ export default class CellDodgerScene extends Phaser.Scene {
 
         this.lastSulfurHitTime = 0;
 
-        // 📦 reset Pandoravirus (Boss 3)
+        // 🗂️ DIARSIPKAN — reset Pandoravirus (Boss 3)
         this.boss3Spawned = false;
 
         if (this.boss3) {
@@ -2537,7 +2530,7 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
 // =================================================================
 
 // =================================================================
-// 📦 BOSS 3 — CLASS PANDORAVIRUS (AKTIF: testing)
+// 🗂️ BOSS FIGHT — CLASS PANDORAVIRUS (DIARSIPKAN sebagai template Boss 3)
 // =================================================================
 // Boss Pandoravirus (virus raksasa berbentuk tetes air / amphora):
 // • Spawn dari atas layar (y = -150), bergerak ke TENGAH layar via TWEEN.
@@ -2554,6 +2547,7 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
 // • 📦 Turret (mulut machine gun 0.5s + reload 7s; samping kiri/kanan aimed
 //   independen, interval per fase) dikelola oleh scene.updatePandoraFire() +
 //   scene.checkPandoraCollision().
+// • 🗂️ DIARSIPKAN: class UTUH, trigger spawn + 6 pemanggilan update() DIKOMENTARI.
 // =================================================================
 class PandoravirusBoss extends Phaser.GameObjects.Image {
     constructor(scene, startX, startY, targetX, targetY) {
