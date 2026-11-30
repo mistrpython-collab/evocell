@@ -79,11 +79,50 @@
  *    - 🆚 Orisinal: tidak ulang Boss 1 (minion homing) / Boss 2 (shotgun radial
  *      + growth + patrol).
  *
+ *  🦈 BOSS 4 — EPULO POOL (AKTIF: WAVE 2 EPULO, MATI=PERMANEN, FASE BISA SELESAI)
+ *  • EKOLOGI TERPISAH: Epulo TIDAK masuk group obstacles, TIDAK menambah
+ *    bacteriaKillCount, TIDAK ikut gating spawn bakteri (bossActive cek hanya
+ *    Boss 1–3 arsip). Kode Epulo self-contained (epuloSlots + epuloWaveComplete).
+ *  • Kapasitas wave: maxEpulo = 2 (epuloSlots). Gate awal: epuloKillThreshold (2)
+ *    kill → slot 0 langsung, slot 1 stagger +cooldown.
+ *  • 🎲 Spawn sisi ACAK (kiri/kanan/atas/bawah), OFF-SCREEN → crossing MENYEBERANG
+ *    LURUS (tween linear, rotation = arah gerak → trail di belakang). Scale 0.7.
+ *  • 🔁 DUA JALUR EXIT:
+ *      (a) KELUAR LAYAR alami (losos) → handleEpuloExit → respawn sisi acak.
+ *      (b) MATI KENA TEMBAKAN (hp<=0) → slot.defeated = true → PERMANEN, TIDAK
+ *          respawn. Tween di-kill lebih dulu agar onComplete (a) tidak terpicu.
+ *  • 🏁 SELESI FASE: kedua slot defeated → epuloWaveComplete = true → tak spawn
+ *    lagi → ARENA BERSIH, kembali main biasa. Reset di doContinue / scene restart.
+ *  • 💥 DAMAGE KE PLAYER (body-pierce, TEMBUS TAMENG): kontak badan = -1 HP
+ *    LANGSUNG, cooldown 500ms + blink merah. Badan TIDAK hilang saat menyentuh player.
+ *  • 🔫 DAMAGE KE EPULO: peluru kena = -1 HP Epulo + flash MERAH 120ms (setTint
+ *    multiply → clearTint; sprite selalu tekstur asli). HP = 7 (NILAI TES).
+ *    🛡️ Bullet-collision pakai SNAPSHOT array (.getChildren().slice()) sebelum
+ *       destroy → hindari mutate-while-iterate Group (crash "reading 'cut'").
+ *  • 🎨 WARNA PEMBEDA SLOT (tekstur TETAP ASLI di kedua slot — detail hijau utuh):
+ *      slot 0 (Epulo 1) = hijau polos, TANPA aura.
+ *      slot 1 (Epulo 2) = hijau + AURA UNGU SEMI-TRANSPARAN digambar DI BELAKANG
+ *        sprite (depth 19, sprite 20). Aura = elips ungu (texture 'epuloAura')
+ *        di-setDisplaySize sedikit lebih besar dari badan → rim ungu mengintip di
+ *        tepi sebagai pembeda, TANPA mengaburkan tekstur. Rotasi konstan (crossing
+ *        lurus) → per-frame cuma sync x,y (dilakukan drawEpuloHitbox, selalu jalan).
+ *        Aura ikut dibuang via override destroy() saat mati/losos/continue.
+ *  • 🎯 HITBOX = ELLIPS ROTASI-SADAR (epuloEllipseHit) untuk KEDUA arah. Ukuran via
+ *    epuloHitWidthMul / epuloHitHeightMul (default 1.0 = PAS visual).
+ *  • 👁️ DEBUG OVERLAY: epuloShowHitbox=true → elips ungu muda SEMI-TRANSPARAN
+ *    (alpha 0.35) mengikuti tiap Epulo. Set false setelah puas.
+ *  • ⏸️ Freeze: gerak via TWEEN → ikut pauseAll/resumeAll. Damage manual-check →
+ *    early-return saat paused/gameOver.
+ *  • ⚠️ Key texture = 'epulo' (epulo.png 612×181, boot-scene.js baris 64). Placeholder
+ *    hijau otomatis jika key belum di-preload (anti-crash); boot SUDAH load → dilewati.
+ *  • 🆚 Orisinal: Boss 1 minion homing · Boss 2 shotgun radial+growth+patrol ·
+ *    Boss 3 diam+machine gun · Boss 4 = WAVE crossing random-edge x2, mati permanen.
+ *
  *  📏 HIERARKI UKURAN BOSS (mengikuti sains dunia nyata):
  *    Mimivirus        → 0.4  (paling kecil) — DIARSIPKAN
  *    Thiomargarita    → 0.22 → 0.40 → 0.55 — DIARSIPKAN
  *    Pandoravirus     → 0.45 (Boss 3 — DIARSIPKAN, ukuran tetap)
- *    Epulo            → 1.5  (paling besar) — (Boss 4 — AKTIF berikutnya)
+ *    Epulo            → 0.7  (paling besar) — (Boss 4 — AKTIF wave x2, mati permanen)
  * ═══════════════════════════════════════════════════════════════
  */
 
@@ -310,6 +349,46 @@ export default class CellDodgerScene extends Phaser.Scene {
             { trackSpeed: 0.45, sideLeftInterval: 1000, sideRightInterval: 2000 },  // fase 1
             { trackSpeed: 0.70, sideLeftInterval: 500,  sideRightInterval: 1000 }   // fase 2
         ];
+
+        // ==========================================
+        // 🦈 BOSS 4 — EPULO POOL (AKTIF: WAVE 2 EPULO, MATI=PERMANEN, FASE BISA SELESAI)
+        //    Self-contained: TIDAK masuk obstacles, TIDAK tambah kill count, TIDAK
+        //    ikut gating spawn bakteri. Tiap slot: { sprite, nextSpawnTime, defeated }.
+        //    Gate awal: epuloKillThreshold (2) kill → slot 0 langsung, slot 1 stagger.
+        //    🏁 epuloWaveComplete: true saat KEDUA slot defeated → tak spawn lagi →
+        //       kembali main biasa. Reset di doContinue / scene restart.
+        //    🎨 slot 0 = hijau polos; slot 1 = hijau + AURA UNGU semi-transparan di
+        //       BELAKANG sprite (texture 'epuloAura', depth 19). Tekstur asli tetap utuh.
+        // ==========================================
+        this.epuloKillThreshold = 2;       // ✅ gate awal: pool aktif setelah 2 kill
+        this.maxEpulo = 2;                 // ✅ 2 Epulo sekaligus (naikkan → 3 utk lebih ramai)
+        this.epuloSpeed = 260;             // px/detik kecepatan berenang menyeberang
+        this.epuloRespawnCooldown = 2500;  // ms jeda respawn per slot setelah LOSOS (keluar layar)
+        this.epuloWaveComplete = false;    // 🏁 true = kedua Epulo dikalahkan → fase selesai
+
+        // Pool slot. defeated=false → masih berhak spawn (hidup/losos). sprite=null →
+        // kosong. nextSpawnTime stagger: slot 0 = 0 (langsung), slot 1 = cooldown.
+        this.epuloSlots = [
+            { sprite: null, nextSpawnTime: 0,                        defeated: false },
+            { sprite: null, nextSpawnTime: this.epuloRespawnCooldown, defeated: false }
+        ];
+
+        // 💥 DAMAGE KE PLAYER (body-pierce, TEMBUS TAMENG — identitas Epulo)
+        this.epuloHitDamage = 1;           // HP player yang hilang per kontak badan
+        this.lastEpuloHitTime = 0;         // cooldown global antar-kontak (anti instant-drain)
+        this.epuloHitCooldown = 500;       // ms
+
+        // 🎯 HITBOX ELLIPTICAL (rotasi-sadar). 2 konstanta pengali untuk TWEAK ukuran:
+        //    WidthMul = sepanjang badan (sumbu lokal X), HeightMul = tebal badan (sumbu Y).
+        //    Default 1.0 = PAS visual. Turunkan (mis 0.6) = hitbox lebih kecil dari gambar;
+        //    naikkan (mis 1.3) = lebih besar. INI cara "tahu seberapa besar".
+        this.epuloHitWidthMul = 1.0;
+        this.epuloHitHeightMul = 1.0;
+
+        // 👁️ DEBUG OVERLAY hitbox (tahap tes). true = gambar elips ungu muda SEMI-
+        //    TRANSPARAN mengikuti tiap Epulo (rotasi-sadar) supaya bentuk & ukuran terlihat.
+        //    Set false setelah puas.
+        this.epuloShowHitbox = true;
     }
 
     create(data){
@@ -379,6 +458,43 @@ export default class CellDodgerScene extends Phaser.Scene {
         pandoraGraphics.generateTexture('pandoraPellet', 18, 18);
         pandoraGraphics.destroy();
 
+        // 🟣 Texture AURA UNGU untuk pembeda Epulo slot 1 (elips solid; transparansi
+        //    diatur via image.setAlpha saat dipasang, supaya satu angka mudah di-tweak).
+        //    Digambar DI BELAKANG sprite (depth 19) → tekstur hijau asli tetap utuh.
+        const auraGraphics = this.add.graphics();
+        auraGraphics.fillStyle(0x9933ff, 1);          // ungu (alpha via setAlpha nanti)
+        auraGraphics.fillEllipse(50, 50, 100, 100);   // elips unit (distrretch via setDisplaySize)
+        auraGraphics.generateTexture('epuloAura', 100, 100);
+        auraGraphics.destroy();
+
+        // 🦈 Placeholder tekstur Epulo (ANTI-CRASH). Hanya dibuat JIKA key
+        //    'epulo' belum di-preload boot-scene.js. Karena boot SUDAH load
+        //    'epulo' (baris 64), blok ini otomatis DILEWATI → sprite ASLI
+        //    epulo.png (612×181) yang dipakai. Ellips hijau + garis trail kiri.
+        if (!this.textures.exists('epulo')) {
+            const epuloPh = this.add.graphics();
+            epuloPh.lineStyle(4, 0x00ff88, 1);          // outline hijau terang
+            epuloPh.fillStyle(0x00cc66, 0.9);           // isi hijau
+            epuloPh.fillEllipse(150, 45, 280, 80);      // badan spindle
+            epuloPh.fillStyle(0x8844ff, 0.8);           // bintik nukleoid ungu
+            epuloPh.fillCircle(120, 45, 10);
+            epuloPh.fillCircle(170, 50, 8);
+            epuloPh.lineStyle(2, 0x00ff88, 0.7);        // garis trail (kiri)
+            for (let i = 0; i < 6; i++) {
+                epuloPh.lineBetween(20 - i * 3, 30 + i * 6, 60, 30 + i * 6);
+            }
+            epuloPh.generateTexture('epulo', 300, 90);
+            epuloPh.destroy();
+            console.log('🦈 epulo belum di-preload → placeholder dibuat (tambahkan epulo.png di boot-scene.js untuk sprite asli)');
+        }
+
+        // 👁️ Graphics overlay debug hitbox Epulo (elips ungu muda SEMI-TRANSPARAN,
+        //    rotasi-sadar). Digambar ulang tiap frame oleh drawEpuloHitbox() HANYA
+        //    jika epuloShowHitbox. Depth 21 = di atas Epulo (depth 20) supaya garis
+        //    terlihat tapi tidak menutupi sprite. (Fungsi ini JUGA selalu sync aura
+        //    slot 1 ke posisi sprite, terlepas debug on/off.)
+        this.epuloHitboxGfx = this.add.graphics().setDepth(21);
+
         this.spawnEvent = this.time.addEvent({
             delay: 800,
             callback: this.spawnObstacle,
@@ -436,6 +552,9 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.physics.add.overlap(this.player, this.obstacles, this.hitObstacle, null, this);
         this.physics.add.overlap(this.player, this.dnaItems, this.collectDNA, null, this);
         this.physics.add.overlap(this.projectiles, this.obstacles, this.hitObstacleWithBullet, null, this);
+        // 🦈 CATATAN: damage Epulo TIDAK pakai physics.add.overlap (Epulo bukan physics
+        //    sprite, gerak via tween). Deteksi via manual elliptical check di
+        //    checkEpuloPlayerCollision() & checkEpuloBulletCollision() — lihat bawah.
 
         this.isPaused = false;
         this.score = 0;
@@ -630,6 +749,18 @@ export default class CellDodgerScene extends Phaser.Scene {
         // this.cleanupPandoraPellets();      // 📦 buang peluru keluar layar
         // this.checkPandoraCollision();      // 💥 tabrakan peluru ungu vs player
 
+        // ==========================================
+        // 🦈 BOSS 4 — EPULO POOL (AKTIF: wave 2 epulo crossing random edge + DAMAGE 2 ARAH)
+        //    Gerak menyeberang ditangani TWEEN di class EpuloBoss (ikut freeze
+        //    pauseAll/resumeAll). LOSOS (keluar layar) → handleEpuloExit → respawn.
+        //    MATI kena tembakan → slot.defeated=true → PERMANEN (tak respawn).
+        //    Kedua defeated → epuloWaveComplete → tak spawn lagi → kembali biasa.
+        // ==========================================
+        this.updateEpuloSpawn();
+        this.checkEpuloPlayerCollision();   // 💥 badan Epulo → player (-1 HP, tembus tameng)
+        this.checkEpuloBulletCollision();   // 🔫 peluru player → Epulo (-1 HP, flash merah)
+        this.drawEpuloHitbox();             // 👁️ sync aura slot1 + overlay elips (debug)
+
         // Difficulty scaling
         this.difficultyTimer++;
         if (this.difficultyTimer % 600 === 0) {
@@ -643,6 +774,8 @@ export default class CellDodgerScene extends Phaser.Scene {
         // 📉 FASE BOSS AKTIF: Spawn bakteri biasa DITURUNKAN DRASTIS
         //    Berlaku untuk SEMUA boss aktif (Mimivirus/Thiomargarita/Pandoravirus).
         //    Hanya ~15% peluang spawn saat boss aktif → arena fokus boss fight.
+        //    (Epulo SENGAJA tidak dimasukkan ke cek ini — wave Epulo berdiri sendiri,
+        //     bakteri tetap spawn normal agar player punya target kill utk gate awal.)
         const bossActive = (this.boss && this.boss.active) || (this.boss2 && this.boss2.active) || (this.boss3 && this.boss3.active);
         if (bossActive) {
             if (Math.random() > 0.15) {
@@ -1711,6 +1844,233 @@ export default class CellDodgerScene extends Phaser.Scene {
         console.log('📦 BOSS FIGHT: Pandoravirus defeated!');
     }
 
+    // ==========================================
+    // 🦈 BOSS 4 — EPULO POOL (AKTIF: WAVE 2 EPULO, MATI=PERMANEN, FASE BISA SELESAI)
+    //    Self-contained. Gate awal: epuloKillThreshold (2) kill → pool terisi.
+    //    Tiap slot: { sprite, nextSpawnTime, defeated }.
+    //      • LOSOS (keluar layar, tween onComplete) → handleEpuloExit → respawn.
+    //      • MATI (hp<=0 di checkEpuloBulletCollision) → defeated=true, NO respawn.
+    //    Kedua defeated → epuloWaveComplete → updateEpuloSpawn early-return →
+    //    tidak spawn lagi → arena bersih, kembali main biasa.
+    //    🎨 slot 0 = hijau polos; slot 1 = hijau + aura ungu semi-transparan di
+    //       BELAKANG sprite (texture 'epuloAura', depth 19). Tekstur asli utuh.
+    // ==========================================
+
+    // 🦈 Penjadwal pool Epulo (dipanggil tiap frame dari update()).
+    //    Guard: wave belum selesai & gate kill terpenuhi. Skip slot defeated (mati
+    //    permanen) & slot yang masih ada sprite / belum waktunya respawn (losos).
+    //    Jika TIDAK ada slot belum-defeated → wave selesai.
+    updateEpuloSpawn() {
+        if (this.epuloWaveComplete) return;                              // 🏁 fase sudah berakhir
+        if (this.bacteriaKillCount < this.epuloKillThreshold) return;   // gate awal 2 kill
+
+        const now = this.time.now;
+        let anyNotDefeated = false;
+
+        for (let i = 0; i < this.epuloSlots.length; i++) {
+            const slot = this.epuloSlots[i];
+            if (slot.defeated) continue;                 // ☠️ mati permanen → tak pernah spawn lagi
+            anyNotDefeated = true;                       // masih ada Epulo yang "berhak" hidup
+            if (slot.sprite) continue;                   // sedang ada di layar
+            if (now < slot.nextSpawnTime) continue;      // jeda respawn (habis losos) belum tiba
+            this.spawnEpuloBoss(i);                      // isi slot i
+        }
+
+        // 🏁 Kedua slot sudah defeated → tidak ada lagi yang bisa spawn → fase selesai.
+        if (!anyNotDefeated) {
+            this.epuloWaveComplete = true;
+            console.log('🦈 BOSS FIGHT SELESAI: kedua Epulo dikalahkan → kembali main seperti biasa.');
+        }
+    }
+
+    // 🦈 Spawn Epulo ke SLOT tertentu dari sisi ACAK (0=kiri,1=kanan,2=atas,3=bawah).
+    //    Start off-screen (margin 500), target off-screen sisi seberang (crossing
+    //    lurus). Rotation = atan2(arah gerak) → trail selalu di belakang badan.
+    //    slotIndex disimpan ke sprite agar onComplete (losos) tahu slot mana di-reset,
+    //    DAN agar class bisa memasang aura pembeda (slot 1 = ungu di belakang).
+    spawnEpuloBoss(slotIndex) {
+        const slot = this.epuloSlots[slotIndex];
+        if (!slot || slot.sprite || slot.defeated) return;
+
+        const W = this.cameras.main.width;
+        const H = this.cameras.main.height;
+        const margin = 500; // cukup jauh agar badan scale 0.7 benar2 off-screen saat masuk
+
+        const side = Phaser.Math.Between(0, 3);
+        let sx, sy, tx, ty;
+
+        if (side === 0) {            // KIRI → kanan (horizontal)
+            sy = Phaser.Math.Between(100, H - 100);
+            sx = -margin; tx = W + margin; ty = sy;
+        } else if (side === 1) {     // KANAN → kiri (horizontal)
+            sy = Phaser.Math.Between(100, H - 100);
+            sx = W + margin; tx = -margin; ty = sy;
+        } else if (side === 2) {     // ATAS → bawah (vertikal)
+            sx = Phaser.Math.Between(100, W - 100);
+            sy = -margin; ty = H + margin; tx = sx;
+        } else {                     // BAWAH → atas (vertikal)
+            sx = Phaser.Math.Between(100, W - 100);
+            sy = H + margin; ty = -margin; tx = sx;
+        }
+
+        const angle = Math.atan2(ty - sy, tx - sx);
+        slot.sprite = new EpuloBoss(this, sx, sy, tx, ty, angle, slotIndex);
+    }
+
+    // 🦈 Dipanggil class EpuloBoss SAAT LOSOS (tween onComplete = keluar layar, BUKAN
+    //    kematian). Reset sprite slot + jadwalkan respawn sisi acak baru. Slot TIDAK
+    //    ditandai defeated (karena lolos ≠ dikalahkan) → masih berhak spawn lagi.
+    //    Kematian ditangani terpisah di checkEpuloBulletCollision (defeated=true, no respawn).
+    handleEpuloExit(slotIndex) {
+        const slot = this.epuloSlots[slotIndex];
+        if (!slot) return;
+        slot.sprite = null;
+        slot.nextSpawnTime = this.time.now + this.epuloRespawnCooldown;
+    }
+
+    // 🦈 HELPER HITBOX ELLIPTICAL ROTASI-SADAR (dipakai KEDUA arah damage).
+    //    Transform vektor (px,py)-epulo ke frame lokal Epulo (rotate -rotation),
+    //    lalu uji persamaan elips (lx/rx)^2 + (ly/ry)^2 <= 1.
+    //    rx = setengah PANJANG badan (displayWidth/2 * WidthMul), ry = setengah TEBAL
+    //    (displayHeight/2 * HeightMul). Karena tekstur spindle horizontal & rotation
+    //    = arah gerak, sumbu panjang otomatis mengikuti badan (horizontal/vertikal/diagonal).
+    epuloEllipseHit(e, px, py) {
+        const dx = px - e.x;
+        const dy = py - e.y;
+        const cos = Math.cos(-e.rotation);
+        const sin = Math.sin(-e.rotation);
+        const lx = dx * cos - dy * sin;   // koordinat lokal sepanjang badan
+        const ly = dx * sin + dy * cos;   // koordinat lokal tegak lurus badan
+        const rx = (e.displayWidth / 2) * this.epuloHitWidthMul;
+        const ry = (e.displayHeight / 2) * this.epuloHitHeightMul;
+        if (rx <= 0 || ry <= 0) return false;
+        return (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry) <= 1;
+    }
+
+    // 💥 (a) DAMAGE KE PLAYER: kontak badan Epulo = -1 HP LANGSUNG, TEMBUS TAMENG
+    //    (identitas Epulo "force field percuma"). Cooldown global 500ms + blink merah.
+    //    Badan TIDAK hilang saat menyentuh player (terus jadi ancaman). 1 hit/frame.
+    checkEpuloPlayerCollision() {
+        if (this.isGameOver || this.isPaused) return;
+        if (!this.player || !this.player.active) return;
+
+        const now = this.time.now;
+        if (now - this.lastEpuloHitTime < this.epuloHitCooldown) return;
+
+        for (let i = 0; i < this.epuloSlots.length; i++) {
+            const e = this.epuloSlots[i].sprite;
+            if (!e || !e.active) continue;
+
+            if (this.epuloEllipseHit(e, this.player.x, this.player.y)) {
+                // TEMBUS TAMENG: langsung potong HP player (abaikan shieldLevel)
+                this.playerHP = Math.max(0, this.playerHP - this.epuloHitDamage);
+                this.updateHUD();
+
+                this.player.setTint(0xff0000);
+                this.time.delayedCall(200, () => {
+                    if (this.player && this.player.active) this.player.clearTint();
+                });
+
+                this.lastEpuloHitTime = now;
+
+                if (this.playerHP <= 0) {
+                    this.showContinueScreen();
+                }
+                break; // 1 kontak per frame (cooldown handle sisanya)
+            }
+        }
+    }
+
+    // 🔫 (b) DAMAGE KE EPULO: peluru player kena badan = -1 HP Epulo + flash MERAH 120ms.
+    //    HP 7/instance (TES). Saat hp<=0 → destroy + slot.defeated=TRUE (PERMANEN,
+    //    TIDAK dijadwalkan respawn — beda dgn losos/keluar-layar). Fase selesai saat
+    //    kedua slot defeated (dicek updateEpuloSpawn).
+    //    🛡️ SNAPSHOT array peluru SEBELUM destroy (hindari mutate-while-iterate Group
+    //       Phaser → sumber crash "Cannot read properties of null (reading 'cut')").
+    //    🎨 Sprite SELALU tekstur asli → flash pakai tint multiply seragam (setTint
+    //       merah → clearTint). Pembeda slot 1 = aura ungu di belakang (bukan tint badan).
+    checkEpuloBulletCollision() {
+        if (this.isGameOver || this.isPaused) return;
+
+        // Copy reference peluru ke array biasa; destroy tidak merusak iterasi.
+        const bullets = this.projectiles.getChildren().slice();
+
+        for (let i = 0; i < this.epuloSlots.length; i++) {
+            const e = this.epuloSlots[i].sprite;
+            if (!e || !e.active) continue;
+
+            for (let b = 0; b < bullets.length; b++) {
+                const bullet = bullets[b];
+                if (!bullet || !bullet.active) continue;
+
+                if (this.epuloEllipseHit(e, bullet.x, bullet.y)) {
+                    bullet.destroy();
+
+                    e.hp--;
+
+                    // 💥 flash MERAH tiap kena (tint multiply; sprite tetap asli)
+                    e.setTint(0xff0000);
+                    this.time.delayedCall(120, () => {
+                        if (e && e.active) e.clearTint();
+                    });
+
+                    if (e.hp <= 0) {
+                        // ☠️ MATI KENA TEMBAKAN → PERMANEN. Kill tween dulu agar onComplete
+                        //    (losos) TIDAK terpicu → handleEpuloExit TIDAK dipanggil → tak respawn.
+                        this.tweens.killTweensOf(e);
+                        e.destroy();                       // override destroy() ikut buang aura
+                        const slot = this.epuloSlots[i];
+                        slot.sprite = null;
+                        slot.defeated = true;   // 🚫 tak pernah spawn lagi
+                        console.log(`🦈 Epulo (slot ${i}) DEFEATED permanen (tidak respawn).`);
+                        break; // e sudah mati → stop cek peluru lain untuk slot ini
+                    }
+                }
+            }
+        }
+    }
+
+    // 👁️ Per-frame maintenance visual Epulo: SELALU sync aura slot 1 ke posisi sprite
+    //    (rotasi konstan krn crossing lurus → cuma x,y), lalu JIKA epuloShowHitbox=true
+    //    gambar outline elips ungu muda SEMI-TRANSPARAN (alpha 0.35) sebagai debug hitbox.
+    //    Debug off → aura tetap sinkron (pembeda warna tak bergantung debug).
+    drawEpuloHitbox() {
+        if (!this.epuloHitboxGfx) return;
+
+        const show = this.epuloShowHitbox;
+        this.epuloHitboxGfx.clear();
+        if (show) this.epuloHitboxGfx.lineStyle(2, 0xff66ff, 0.35); // ungu muda SEMI-TRANSPARAN
+
+        for (let i = 0; i < this.epuloSlots.length; i++) {
+            const e = this.epuloSlots[i].sprite;
+            if (!e || !e.active) continue;
+
+            // 🎨 sync aura pembeda (slot 1) ke badan — rotasi sudah konstan di ctor.
+            if (e.aura) { e.aura.x = e.x; e.aura.y = e.y; }
+
+            if (!show) continue;
+
+            const rx = (e.displayWidth / 2) * this.epuloHitWidthMul;
+            const ry = (e.displayHeight / 2) * this.epuloHitHeightMul;
+            const cos = Math.cos(e.rotation);
+            const sin = Math.sin(e.rotation);
+
+            this.epuloHitboxGfx.beginPath();
+            const SEG = 32;
+            for (let a = 0; a <= SEG; a++) {
+                const t = (a / SEG) * Math.PI * 2;
+                const ex = Math.cos(t) * rx;
+                const ey = Math.sin(t) * ry;
+                // rotate lokal → dunia (searah rotation Epulo)
+                const wx = e.x + ex * cos - ey * sin;
+                const wy = e.y + ex * sin + ey * cos;
+                if (a === 0) this.epuloHitboxGfx.moveTo(wx, wy);
+                else this.epuloHitboxGfx.lineTo(wx, wy);
+            }
+            this.epuloHitboxGfx.strokePath();
+        }
+    }
+
     spawnDNA() {
         if (this.isPaused || this.isGameOver) return;
 
@@ -1930,6 +2290,11 @@ export default class CellDodgerScene extends Phaser.Scene {
         // }
         // ==========================================
 
+        // 🦈 CATATAN: Epulo TIDAK ditrigger di sini — spawn-nya wave-based di
+        //    updateEpuloSpawn() (gate awal 2 kill + 2 slot independent). Matinya
+        //    Epulo (permanen) ditangani checkEpuloBulletCollision() di update(),
+        //    BUKAN di event kill bakteri. Kill bakteri hanya membuka GATE awal wave.
+
         this.killsInCurrentTier++;
         if (this.shootTierIndex < this.shootTiers.length - 1) {
             if (this.killsInCurrentTier >= this.killsNeededForNextTier[this.shootTierIndex]) {
@@ -2123,6 +2488,24 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.pandoraTrackSpeed = this.boss3Phases[0].trackSpeed;
         this.sideLeftInterval = this.boss3Phases[0].sideLeftInterval;
         this.sideRightInterval = this.boss3Phases[0].sideRightInterval;
+
+        // 🦈 reset Epulo WAVE (Boss 4) — kosongkan SEMUA slot, hapus flag defeated,
+        //    buka kembali wave (epuloWaveComplete=false) + stagger ulang (slot 0
+        //    langsung, slot 1 +cooldown) supaya konsisten dgn init(). HP 7 bawaan
+        //    tiap instance baru → tak perlu reset HP terpisah. Aura slot 1 ikut
+        //    dibuang oleh override destroy() saat slot.sprite.destroy() dipanggil.
+        for (let i = 0; i < this.epuloSlots.length; i++) {
+            const slot = this.epuloSlots[i];
+            if (slot.sprite) {
+                this.tweens.killTweensOf(slot.sprite);
+                slot.sprite.destroy();
+                slot.sprite = null;
+            }
+            slot.defeated = false;                              // 🔄 wave baru: berhak spawn lagi
+            slot.nextSpawnTime = (i === 0) ? 0 : this.epuloRespawnCooldown;
+        }
+        this.epuloWaveComplete = false;                         // 🔄 fase boss boleh dimulai ulang
+        this.lastEpuloHitTime = 0;                             // reset cooldown damage player↔Epulo
 
         this.playerHP = this.maxHP;
         this.isGameOver = false;
@@ -2583,5 +2966,111 @@ class PandoravirusBoss extends Phaser.GameObjects.Image {
     }
     // CATATAN: TIDAK ada patrolMove() — boss ini DIAM, hanya rotasi badan
     // yang diatur scene.updateBoss3Rotation() (speed per fase, masih telat).
+}
+// =================================================================
+
+// =================================================================
+// 🦈 BOSS 4 — CLASS EPULO (AKTIF: wave 2x, random edge, DAMAGE 2 ARAH, HP 7 TES)
+// =================================================================
+// Epulopiscium fishelsoni (bakteri raksasa spindle, flagella AMFITRIKOUS 2 kutub):
+// • Spawn dari sisi ACAK off-screen (kiri/kanan/atas/bawah) — TIDAK dari atas-tengah
+//   seperti Mimivirus/Pandoravirus. Langsung berenang MENYEBERANG LURUS ke sisi
+//   seberang (crossing ala Fish Frenzy / hiu), BUKAN parkir.
+// • 🧭 Rotation = arah gerak (atan2) → garis "efek kencang" (trail) selalu di
+//   BELAKANG badan. Amfitrikous simetris → rotasi 90°/180° tetap terbaca wajar.
+// • 📏 Scale 0.7 TETAP (paling besar, sesuai hierarki sains).
+// • ❤️ HP = 7 per instance (NILAI TES). 🔫 Kena peluru player = -1 HP + flash MERAH
+//   120ms (setTint multiply → clearTint; sprite selalu tekstur asli). MATI → destroy
+//   + slot.defeated=true → PERMANEN (tak respawn). Beda dgn LOSOS (keluar layar) yang
+//   tetap respawn via handleEpuloExit.
+// • 🎨 WARNA PEMBEDA SLOT (tekstur TETAP ASLI di kedua slot — detail hijau utuh):
+//     slot 0 (Epulo 1) = hijau polos, this.aura = null.
+//     slot 1 (Epulo 2) = hijau + this.aura = image 'epuloAura' (elips ungu) dipasang
+//       DI BELAKANG sprite (depth 19, sprite 20), setAlpha 0.35 (transparan),
+//       setDisplaySize sedikit lebih besar dari badan → rim ungu mengintip di tepi.
+//       Rotasi konstan (= angle) diset sekali di ctor; posisi x,y disync per-frame
+//       oleh scene.drawEpuloHitbox(). Aura ikut dibuang via override destroy() di
+//       bawah saat mati/losos/continue (anti-yatim).
+// • 💥 BADAN = SENJATA: kontak ke player = -1 HP TEMBUS TAMENG (dikelola
+//   scene.checkEpuloPlayerCollision(), cooldown 500ms + blink merah). Badan TIDAK
+//   hilang saat menyentuh player.
+// • 🎯 Hitbox = ELLIPS rotasi-sadar (scene.epuloEllipseHit) mengikuti bentuk spindle;
+//   dipakai KEDUA arah. 👁️ Overlay ungu muda SEMI-TRANSPARAN via scene.drawEpuloHitbox()
+//   jika scene.epuloShowHitbox=true (tahap tes).
+// • ⏸️ Gerak via TWEEN linear → ikut dibekukan pauseAll/resumeAll (konsisten).
+// • ⚠️ Key texture = 'epulo' (epulo.png 612×181, boot-scene.js baris 64). Placeholder
+//   hijau otomatis jika key belum di-preload (anti-crash).
+// • 📦 slotIndex: nomor slot wave. Saat tween selesai (LOSOS/keluar layar) → destroy +
+//   scene.handleEpuloExit(slotIndex) (reset slot + jadwalkan respawn acak; TIDAK
+//   menyentuh defeated). Kematian TIDAK melewati jalur ini (tween di-kill dulu di
+//   scene.checkEpuloBulletCollision). 2 instance hidup bersamaan tanpa saling menimpa.
+// =================================================================
+class EpuloBoss extends Phaser.GameObjects.Image {
+    constructor(scene, startX, startY, targetX, targetY, angle, slotIndex) {
+        super(scene, startX, startY, 'epulo');
+        scene.add.existing(this);
+
+        this.targetX = targetX;
+        this.targetY = targetY;
+        this.slotIndex = slotIndex; // 🦈 slot wave yg menaungi instance ini
+
+        // ❤️ HP BOSS = 7 (NILAI TES; mati kena tembakan → defeated permanen)
+        this.hp = 7;
+        this.maxHp = 7;
+
+        // 📏 Scale 0.7 TETAP (paling besar). Gambar spindle horizontal, trail kiri.
+        this.setScale(0.7);
+        this.setDepth(20);
+
+        // 🧭 Hadapkan badan ke arah gerak (trail di belakang).
+        this.setRotation(angle);
+
+        // 🎨 WARNA PEMBEDA SLOT — tekstur asli TETAP di keduanya; slot 1 dapat AURA
+        //    UNGU semi-transparan di BELAKANG sprite (depth 19). Rotasi konstan (=angle)
+        //    diset sekali; x,y disync per-frame oleh scene.drawEpuloHitbox().
+        if (slotIndex === 1) {
+            this.aura = scene.add.image(startX, startY, 'epuloAura')
+                .setDepth(19)
+                .setRotation(angle)
+                .setAlpha(0.35);                       // transparan (1 angka tweak)
+            // Sedikit lebih besar dari badan → rim ungu mengintip di tepi spindle+trail.
+            this.aura.setDisplaySize(this.displayWidth * 1.12, this.displayHeight * 1.30);
+        } else {
+            this.aura = null;                           // slot 0 = hijau polos
+        }
+
+        // 🌊 Berenang MENYEBERANG LURUS (tween linear) off-screen → off-screen.
+        const dx = targetX - startX;
+        const dy = targetY - startY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const speed = scene.epuloSpeed || 260;
+        const duration = Math.max(300, (dist / speed) * 1000);
+
+        scene.tweens.add({
+            targets: this,
+            x: targetX,
+            y: targetY,
+            duration: duration,
+            ease: 'Linear',
+            onComplete: () => {
+                // LOSOS (keluar layar, belum dibunuh) → respawn sisi acak.
+                // (Kematian TIDAK sampai sini: tween di-kill di checkEpuloBulletCollision.)
+                if (this.active) this.destroy();
+                scene.handleEpuloExit(this.slotIndex);
+            }
+        });
+
+        console.log(`🦈 BOSS 4: Epulo spawned (slot ${slotIndex}, random-edge crossing, HP ${this.hp}${slotIndex === 1 ? ', AURA UNGU' : ''})`);
+    }
+
+    // 🦈 Override: buang aura pembeda (slot 1) bersama sprite → anti-yatim saat
+    //    mati (checkEpuloBulletCollision), losos (onComplete), atau continue (doContinue).
+    destroy() {
+        if (this.aura) { this.aura.destroy(); this.aura = null; }
+        super.destroy();
+    }
+    // CATATAN: TIDAK ada patrolMove()/homing di tahap ini — hanya crossing lurus.
+    // Mekanik charge/enrage akan ditambahkan NANTI di class ini. Damage 2 arah,
+    // hitbox elliptical, & aura pembeda dikelola oleh scene + field instance ini.
 }
 // =================================================================
