@@ -19,13 +19,13 @@
  *  DNA  60  →  Tameng 3 : Hijau terang  (1 HP)
  *  DNA 100  →  Tameng 4 : UNGU TERANG   (2 HP)
  *
- *  🔫 PROGRESI TEMBAKAN PLAYER (6 SISTEM)
+ *  🔫 PROGRESI TEMBAKAN PLAYER (6 SISTEM · spacing FINAL)
  *  DNA  80            →  Tembakan 1 : 1 peluru lurus ke atas (tier: 1.0s → 0.5s → 0.3s)
- *  DNA 250 + 25 kill  →  Tembakan 2 : 2 peluru diagonal / 2.5s
- *  DNA 250 + 35 kill  →  Tembakan 3 : 2 peluru diagonal / 1.5s
+ *  DNA 150 + 25 kill  →  Tembakan 2 : 2 peluru diagonal / 2.5s
+ *  DNA 200 + 35 kill  →  Tembakan 3 : 2 peluru diagonal / 1.5s
  *  DNA 250 + 60 kill  →  Tembakan 4 : 4 peluru fan-spread / 1.0s
- *  DNA 250 + 90 kill  →  Tembakan 5 : 1 peluru kuning lurus / 0.5s
- *  DNA 250 + 100 kill →  Tembakan 6 : 1 peluru lurus ke BELAKANG (bawah) / 0.5s
+ *  DNA 300 + 90 kill  →  Tembakan 5 : 1 peluru kuning lurus / 0.5s
+ *  DNA 350 + 100 kill →  Tembakan 6 : 1 peluru lurus ke BELAKANG (bawah) / 0.5s
  *
  *  🛡️ TAMENG BAKTERI MUSUH (BERLAPIS, MERAH TERANG)
  *  • Peluang: 20% 1 lapis, 10% 2 lapis, 4% 3 lapis, 66% tanpa tameng.
@@ -43,86 +43,61 @@
  *  • Tombol pause (kanan atas) + ESC + P.
  *  • ✅ pause/game-over membekukan physics (velocity) DAN tween (patrol boss
  *    ikut diam). Resume melanjutkan keduanya (this.tweens.pauseAll/resumeAll).
+ *  • ✅ Cooldown loop boss di-tick pakai game.loop.delta DI DALAM update() →
+ *    karena update() early-return saat paused, cooldown OTOMATIS beku juga.
  *
- *  🗂️ STATUS ARSIP — BOSS FIGHT (MIMIVIRUS)
- *  • Mimivirus (Boss 1) DIARSIPKAN sebagai template multi-boss.
- *    - Class MimivirusBoss & VirusDuplicate: UTUH (tidak diubah).
- *    - TRIGGER SPAWN: DIKOMENTARI → boss tidak muncul otomatis.
+ *  🔄 BOSS LOOP MANAGER (INTI FITUR · 3 BOSS AKTIF)
+ *  • Maks 1 boss hidup (mutex). Boss berikutnya spawn HANYA jika boss sebelumnya
+ *    MATI + cooldown 60s habis (+ threshold kill utk sequential).
+ *  • LOOP 1 = SEQUENTIAL (gate kill): 30→Mimivirus | 60→Thiomargarita |
+ *    120→Pandoravirus. (Epulo TIDAK ada di loop — DIARSIPKAN.)
+ *  • LOOP 2+ = RANDOM SHUFFLE: queue [0,1,2] di-Fisher-Yates; gate = timer 60s
+ *    SAJA (tanpa kill); tiap loop 3 boss beda urutan; queue habis → shuffle ulang.
+ *  • HP boss TETAP lintas loop (tidak ada scaling). AFK = risiko disengaja.
+ *  • Fungsi manajer: checkBossLoopSpawn(), spawnBossByIndex(i), refillShuffleQueue(),
+ *    advanceBossLoop(defeatedType). advanceBossLoop dipanggil dari endBossFight(0),
+ *    endBoss2Fight(1), endBoss3Fight(2). (activateEpuloTurn & index 3 DIARSIPKAN.)
+ *  • doContinue() mereset manajer ke sequential + semua state boss aktif.
+ *  • 🛡️ Anti-crash WAJIB: semua tabrakan peluru-vs-boss DAN cleanup peluru keluar
+ *    layar pakai SNAPSHOT array (.getChildren().slice()) sebelum destroy (hindari
+ *    mutate-while-iterate Group → crash "Cannot read properties of null (reading 'cut')").
  *
- *  🗂️ STATUS ARSIP — BOSS FIGHT (THIOMARGARITA)
- *  • Thiomargarita (Boss 2) DIARSIPKAN sebagai template multi-boss.
- *    - Class ThiomargaritaBoss & semua fungsi sulfur ring: UTUH.
- *    - TRIGGER SPAWN + pemanggilan update(): DIKOMENTARI.
+ *  👹 BOSS 1 — MIMIVIRUS (AKTIF via loop manager · index 0)
+ *  • Patrol zona atas; duplikat tiap 1.2s (max 15): 3HP, idle 2s → dash lurus
+ *    500px/s; duplikat mati = +5 kill; enrage di HP 15 (spawn 2 duplikat). HP 50.
  *
- *  🗂️ STATUS ARSIP — BOSS FIGHT (PANDORAVIRUS)
- *  • Pandoravirus (Boss 3) DIARSIPKAN sebagai template multi-boss.
- *    - Class PandoravirusBoss & semua fungsi turret/rotasi/fase: UTUH.
- *    - TRIGGER SPAWN + 6 pemanggilan update(): DIKOMENTARI.
- *  • Mekanik (dokumentasi template, TIDAK aktif):
- *    - Spawn dari atas (y = -150) → tween turun ke tengah layar → DIAM total.
- *    - 🛑 Tidak patrol, tidak ngejar lokasi, tidak growth. Hanya ROTASI BADAN.
- *    - 🔄 Rotasi badan PELAN mengikuti player (ujung runcing = "mulut").
- *      Player gerak cepat bikin mulut KETINGGALAN = celah hidup.
- *    - 🔫 MULUT (runcing, ikut rotasi): MACHINE GUN 3 barel paralel (±18px)
- *      tiap 0.5s selama ~3.5s → RELOAD 7s (diam) → ulang.
- *      Siklus: charging(telegraf ungu 0.5s) → streaming(3.5s) → reloading(7s).
- *    - 🟣 TELEGRAF: seluruh badan tint UNGU 0.5s sebelum stream mulut.
- *    - 🔫 SAMPING KIRI + KANAN (independen rotasi): aimed/MENGEJAR player.
- *      Origin sisi badan dunia-tetap. Interval per fase HP.
- *    - 📊 2 FASE HP (threshold ≤ 40 → fase 2):
- *        fase 1: rotasi 0.45 rad/s, kiri 1s, kanan 2s.
- *        fase 2: rotasi 0.70 rad/s (lebih cepat tapi masih telat),
- *                kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
- *    - 💥 DAMAGE: peluru ungu kena player = -1 tameng / -1 HP. Cooldown 500ms.
- *    - ❤️ HP = 80 (testing). 💥 Blink MERAH saat kena (telegraf ungu tetap).
- *    - ⚠️ Key texture = 'bossPandoravirus' (pandoravirus.png 381×578).
- *    - 🆚 Orisinal: tidak ulang Boss 1 (minion homing) / Boss 2 (shotgun radial
- *      + growth + patrol).
+ *  🫧 BOSS 2 — THIOMARGARITA (AKTIF via loop manager · index 1)
+ *  • Patrol seluruh layar; growth per HP (≤70 fase1, ≤35 fase2); sulfur ring state
+ *    machine (spawn→orbit 5s→gather→hold→shotgun→cooldown); shotgun radial 25 pellet,
+ *    burst 1/2/3 per fase. HP 120.
  *
- *  🦈 BOSS 4 — EPULO POOL (AKTIF: WAVE 2 EPULO, MATI=PERMANEN, FASE BISA SELESAI)
- *  • EKOLOGI TERPISAH: Epulo TIDAK masuk group obstacles, TIDAK menambah
- *    bacteriaKillCount, TIDAK ikut gating spawn bakteri (bossActive cek hanya
- *    Boss 1–3 arsip). Kode Epulo self-contained (epuloSlots + epuloWaveComplete).
- *  • Kapasitas wave: maxEpulo = 2 (epuloSlots). Gate awal: epuloKillThreshold (2)
- *    kill → slot 0 langsung, slot 1 stagger +cooldown.
- *  • 🎲 Spawn sisi ACAK (kiri/kanan/atas/bawah), OFF-SCREEN → crossing MENYEBERANG
- *    LURUS (tween linear, rotation = arah gerak → trail di belakang). Scale 0.7.
- *  • 🔁 DUA JALUR EXIT:
- *      (a) KELUAR LAYAR alami (losos) → handleEpuloExit → respawn sisi acak.
- *      (b) MATI KENA TEMBAKAN (hp<=0) → slot.defeated = true → PERMANEN, TIDAK
- *          respawn. Tween di-kill lebih dulu agar onComplete (a) tidak terpicu.
- *  • 🏁 SELESI FASE: kedua slot defeated → epuloWaveComplete = true → tak spawn
- *    lagi → ARENA BERSIH, kembali main biasa. Reset di doContinue / scene restart.
- *  • 💥 DAMAGE KE PLAYER (body-pierce, TEMBUS TAMENG): kontak badan = -1 HP
- *    LANGSUNG, cooldown 500ms + blink merah. Badan TIDAK hilang saat menyentuh player.
- *  • 🔫 DAMAGE KE EPULO: peluru kena = -1 HP Epulo + flash MERAH 120ms (setTint
- *    multiply → clearTint; sprite selalu tekstur asli). HP = 7 (NILAI TES).
- *    🛡️ Bullet-collision pakai SNAPSHOT array (.getChildren().slice()) sebelum
- *       destroy → hindari mutate-while-iterate Group (crash "reading 'cut'").
- *  • 🎨 WARNA PEMBEDA SLOT (tekstur TETAP ASLI di kedua slot — detail hijau utuh):
- *      slot 0 (Epulo 1) = hijau polos, TANPA aura.
- *      slot 1 (Epulo 2) = hijau + AURA UNGU SEMI-TRANSPARAN digambar DI BELAKANG
- *        sprite (depth 19, sprite 20). Aura = elips ungu (texture 'epuloAura')
- *        di-setDisplaySize sedikit lebih besar dari badan → rim ungu mengintip di
- *        tepi sebagai pembeda, TANPA mengaburkan tekstur. Rotasi konstan (crossing
- *        lurus) → per-frame cuma sync x,y (dilakukan drawEpuloHitbox, selalu jalan).
- *        Aura ikut dibuang via override destroy() saat mati/losos/continue.
- *  • 🎯 HITBOX = ELLIPS ROTASI-SADAR (epuloEllipseHit) untuk KEDUA arah. Ukuran via
- *    epuloHitWidthMul / epuloHitHeightMul (default 1.0 = PAS visual).
- *  • 👁️ DEBUG OVERLAY: epuloShowHitbox=true → elips ungu muda SEMI-TRANSPARAN
- *    (alpha 0.35) mengikuti tiap Epulo. Set false setelah puas.
- *  • ⏸️ Freeze: gerak via TWEEN → ikut pauseAll/resumeAll. Damage manual-check →
- *    early-return saat paused/gameOver.
- *  • ⚠️ Key texture = 'epulo' (epulo.png 612×181, boot-scene.js baris 64). Placeholder
- *    hijau otomatis jika key belum di-preload (anti-crash); boot SUDAH load → dilewati.
- *  • 🆚 Orisinal: Boss 1 minion homing · Boss 2 shotgun radial+growth+patrol ·
- *    Boss 3 diam+machine gun · Boss 4 = WAVE crossing random-edge x2, mati permanen.
+ *  📦 BOSS 3 — PANDORAVIRUS (AKTIF via loop manager · index 2)
+ *  • Spawn atas → tween tengah → DIAM total. 🛑 Tidak patrol/growth. Hanya ROTASI
+ *    BADAN pelan tracking player (ujung runcing = mulut; player cepat = celah hidup).
+ *  • 🔫 MULUT: machine gun 3 barel paralel /0.5s (stream 3.5s → reload 7s). Siklus
+ *    charging(telegraf ungu 0.5s)→streaming→reloading. 🟣 Telegraf tint ungu 0.5s.
+ *  • 🔫 SAMPING kiri+kanan independen rotasi, aimed ke player, interval per fase.
+ *  • 📊 2 FASE HP (threshold ≤ 60 → fase 2): fase1 rotasi 0.45, kiri 1s, kanan 2s;
+ *    fase2 rotasi 0.70, kiri 0.5s, kanan 1s; machine gun tetap 0.5s.
+ *  • 💥 peluru ungu kena player = -1 tameng / -1 HP (cooldown 500ms). HP 120.
+ *    Blink MERAH saat kena (telegraf ungu tetap). Key 'bossPandoravirus'.
  *
- *  📏 HIERARKI UKURAN BOSS (mengikuti sains dunia nyata):
- *    Mimivirus        → 0.4  (paling kecil) — DIARSIPKAN
- *    Thiomargarita    → 0.22 → 0.40 → 0.55 — DIARSIPKAN
- *    Pandoravirus     → 0.45 (Boss 3 — DIARSIPKAN, ukuran tetap)
- *    Epulo            → 0.7  (paling besar) — (Boss 4 — AKTIF wave x2, mati permanen)
+ *  🗂️ STATUS ARSIP — BOSS 4 (EPULO) — NONAKTIF / DIHAPUS DARI GAMEPLAY
+ *  • Epulo TIDAK pernah spawn & TIDAK pernah muncul. Semua SAMBUNGANNYA diputus via
+ *    komentar: pemanggilan di update(), pembuatan aset di create(), blok reset di
+ *    doContinue(), referensi di loop manager (isAnyBossAlive / spawnBossByIndex /
+ *    gates / shuffle queue). Cooldown & mutex loop kini hanya untuk 3 boss.
+ *  • Class EpuloBoss, fungsi Epulo (updateEpuloSpawn, spawnEpuloBoss, handleEpuloExit,
+ *    epuloEllipseHit, checkEpuloPlayerCollision, checkEpuloBulletCollision,
+ *    drawEpuloHitbox, activateEpuloTurn), & variabel init-nya TETAP UTUH sebagai
+ *    arsip (tidak dipangkas) — bisa diaktifkan lagi nanti tanpa tulis ulang.
+ *  • Mekanik lama (dokumentasi arsip, TIDAK aktif): wave 2 slot crossing random-edge,
+ *    body-pierce -25 HP tembus tameng, HP 200/instance, aura ungu slot 1, hitbox elips
+ *    rotasi-sadar, mati-permanen. (Dulu index 3 / gate kill 180 — sekarang dibuang.)
+ *
+ *  📏 HIERARKI UKURAN BOSS (sains dunia nyata · 3 AKTIF + 1 ARSIP):
+ *    Mimivirus 0.4 · Thiomargarita 0.22→0.40→0.55 · Pandoravirus 0.45 tetap ·
+ *    Epulo 0.7 (DIARSIPKAN, tidak aktif).
  * ═══════════════════════════════════════════════════════════════
  */
 
@@ -179,25 +154,25 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.killsNeededForNextTier = [2, 3];
 
         // ==========================================
-        // ✅ VARIABEL PENEMBAKAN KE-2 (DUA ARAH DIAGONAL)
+        // ✅ VARIABEL PENEMBAKAN KE-2 (DUA ARAH DIAGONAL) · DNA 150 + 25 kill
         // ==========================================
         this.hasDualShotUpgrade = false;
-        this.dualShotUnlockDNA = 250;
+        this.dualShotUnlockDNA = 150;
         this.dualShotUnlockKills = 25;
         this.lastDualShotTime = 0;
         this.dualShotInterval = 2500;
 
         // ==========================================
-        // ✅ VARIABEL PENEMBAKAN KE-3 (DUA ARAH DIAGONAL, LEBIH CEPAT)
+        // ✅ VARIABEL PENEMBAKAN KE-3 (DUA ARAH DIAGONAL, LEBIH CEPAT) · DNA 200 + 35 kill
         // ==========================================
         this.hasAdvancedShotUpgrade = false;
-        this.advancedShotUnlockDNA = 250;
+        this.advancedShotUnlockDNA = 200;
         this.advancedShotUnlockKills = 35;
         this.lastAdvancedShotTime = 0;
         this.advancedShotInterval = 1500;
 
         // ==========================================
-        // ✅ VARIABEL PENEMBAKAN KE-4 (EMPAT ARAH DIAGONAL LEBAR)
+        // ✅ VARIABEL PENEMBAKAN KE-4 (EMPAT ARAH DIAGONAL LEBAR) · DNA 250 + 60 kill
         // ==========================================
         this.hasQuadShotUpgrade = false;
         this.quadShotUnlockDNA = 250;
@@ -206,19 +181,19 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.quadShotInterval = 1000;
 
         // ==========================================
-        // ✅ VARIABEL PENEMBAKAN KE-5 (1 PELURU KUNING LURUS, 0.5s)
+        // ✅ VARIABEL PENEMBAKAN KE-5 (1 PELURU KUNING LURUS, 0.5s) · DNA 300 + 90 kill
         // ==========================================
         this.hasPentaShotUpgrade = false;
-        this.pentaShotUnlockDNA = 250;
+        this.pentaShotUnlockDNA = 300;
         this.pentaShotUnlockKills = 90;
         this.lastPentaShotTime = 0;
         this.pentaShotInterval = 500;
 
         // ==========================================
-        // ✅ VARIABEL PENEMBAKAN KE-6 (1 PELURU KUNING LURUS KE BELAKANG, 0.5s)
+        // ✅ VARIABEL PENEMBAKAN KE-6 (1 PELURU KUNING LURUS KE BELAKANG, 0.5s) · DNA 350 + 100 kill
         // ==========================================
         this.hasSixthShotUpgrade = false;
-        this.sixthShotUnlockDNA = 250;
+        this.sixthShotUnlockDNA = 350;
         this.sixthShotUnlockKills = 100;
         this.lastSixthShotTime = 0;
         this.sixthShotInterval = 500;
@@ -229,48 +204,60 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.bacteriaKillCount = 0;
 
         // ==========================================
-        // 🗂️ BOSS FIGHT — MIMIVIRUS (DIARSIPKAN)
+        // 🔄 BOSS LOOP MANAGER (sequential loop1 → random loop2+ · 3 BOSS)
+        //    Maks 1 boss hidup. Next spawn = prev MATI + cooldown 60s (+ kill gate
+        //    sequential). Cooldown di-tick game.loop.delta di update() → beku saat pause.
+        //    Index AKTIF: 0=Mimivirus 1=Thiomargarita 2=Pandoravirus. (3=Epulo DIARSIPKAN.)
         // ==========================================
-        this.bossKillThreshold = 2;        // 🗂️ DIARSIPKAN (template Boss 1)
-        this.bossSpawned = false;          // 🗂️ DIARSIPKAN
-        this.boss = null;                  // 🗂️ DIARSIPKAN
-        this.virusDuplicates = [];         // 🗂️ DIARSIPKAN
-        this.lastVirusSpawnTime = 0;       // 🗂️ DIARSIPKAN
-        this.virusSpawnInterval = 1200;    // 🗂️ DIARSIPKAN
-        this.maxVirusDuplicates = 15;      // 🗂️ DIARSIPKAN
-        this.bossEnrageTriggered = false;  // 🗂️ DIARSIPKAN
+        this.bossLoopMode = 'sequential';                 // 'sequential' | 'random'
+        this.bossSequentialGates = [30, 60, 120];         // ✅ kill ambang per index (loop 1 · 3 boss, Epulo dibuang)
+        this.bossSequentialPointer = 0;                  // index boss berikutnya (loop 1)
+        this.bossShuffleQueue = [];                      // antrian index acak (loop 2+)
+        this.bossCooldownDuration = 60000;               // ms jeda antar-boss
+        // Mulai dengan cooldown SUDAH terpenuhi → boss PERTAMA hanya di-gate kill
+        // (tidak perlu tunggu 60s di awal). Setelah boss mati, advanceBossLoop reset ke 0.
+        this.bossCooldownTimer = this.bossCooldownDuration;
+        this.epuloTurnActive = false;                    // 🗂️ DIARSIPKAN (Epulo) — tak pernah dibaca kode aktif
 
         // ==========================================
-        // 🗂️ BOSS FIGHT — THIOMARGARITA (DIARSIPKAN)
+        // 👹 BOSS 1 — MIMIVIRUS (AKTIF via loop manager · index 0)
         // ==========================================
-        this.boss2KillThreshold = 2;       // 🗂️ DIARSIPKAN (template Boss 2)
-        this.boss2Spawned = false;         // 🗂️ DIARSIPKAN
-        this.boss2 = null;                 // 🗂️ DIARSIPKAN
+        this.bossKillThreshold = 30;       // ✅ gate sequential index 0 (dipakai manajer)
+        this.bossSpawned = false;          // flag one-shot per spawn (di-reset manajer)
+        this.boss = null;
+        this.virusDuplicates = [];
+        this.lastVirusSpawnTime = 0;
+        this.virusSpawnInterval = 1200;
+        this.maxVirusDuplicates = 15;
+        this.bossEnrageTriggered = false;
 
         // ==========================================
-        // 📈 BOSS 2 — GROWTH BERDASARKAN HP (ARSIP)
+        // 🫧 BOSS 2 — THIOMARGARITA (AKTIF via loop manager · index 1)
         // ==========================================
+        this.boss2KillThreshold = 60;      // ✅ gate sequential index 1
+        this.boss2Spawned = false;
+        this.boss2 = null;
+
+        // 📈 BOSS 2 — GROWTH BERDASARKAN HP
         this.boss2GrowthPhases = [
             { scale: 0.22, orbRadius: 90,  shotgunBursts: 1 },   // fase 0
             { scale: 0.40, orbRadius: 150, shotgunBursts: 2 },   // fase 1
             { scale: 0.55, orbRadius: 210, shotgunBursts: 3 }    // fase 2
         ];
-        this.boss2PhaseIndex = 0;             // 🗂️ DIARSIPKAN
-        this.boss2ScaleMultiplier = 1;        // 🗂️ DIARSIPKAN
+        this.boss2PhaseIndex = 0;
+        this.boss2ScaleMultiplier = 1;
 
-        // ==========================================
-        // 🟣 SULFUR RING — STATE MACHINE (ARSIP Boss 2)
-        // ==========================================
-        this.sulfurOrbs = [];              // 🗂️ DIARSIPKAN
-        this.lastSulfurSpawnTime = 0;      // 🗂️ DIARSIPKAN
-        this.sulfurSpawnInterval = 1000;   // 🗂️ DIARSIPKAN
-        this.maxSulfurOrbs = 10;           // 🗂️ DIARSIPKAN
-        this.sulfurOrbRadius = 90;         // 🗂️ DIARSIPKAN
-        this.sulfurOrbGlobalAngle = 0;     // 🗂️ DIARSIPKAN
-        this.sulfurOrbSpinSpeed = (Math.PI * 2) / 5000; // 🗂️ DIARSIPKAN
+        // 🟣 SULFUR RING — STATE MACHINE (Boss 2)
+        this.sulfurOrbs = [];
+        this.lastSulfurSpawnTime = 0;
+        this.sulfurSpawnInterval = 1000;
+        this.maxSulfurOrbs = 10;
+        this.sulfurOrbRadius = 90;
+        this.sulfurOrbGlobalAngle = 0;
+        this.sulfurOrbSpinSpeed = (Math.PI * 2) / 5000;
 
-        this.sulfurPhase = 'spawning';     // 🗂️ DIARSIPKAN
-        this.sulfurPhaseTimer = 0;         // 🗂️ DIARSIPKAN
+        this.sulfurPhase = 'spawning';
+        this.sulfurPhaseTimer = 0;
         this.sulfurPhaseDurations = {
             orbit: 5000,
             gather: 600,
@@ -278,117 +265,96 @@ export default class CellDodgerScene extends Phaser.Scene {
             shotgun: 300,
             cooldown: 1000
         };
-        this.sulfurCluster = [];           // 🗂️ DIARSIPKAN
-        this.shotgunPellets = [];          // 🗂️ DIARSIPKAN
+        this.sulfurCluster = [];
+        this.shotgunPellets = [];
 
-        this.shotgunPelletCount = 25;      // 🗂️ DIARSIPKAN
-        this.shotgunSpreadDeg = 35;        // 🗂️ DIARSIPKAN
-        this.shotgunDistance = 780;        // 🗂️ DIARSIPKAN
-        this.shotgunSpeed = 320;           // 🗂️ DIARSIPKAN
+        this.shotgunPelletCount = 25;
+        this.shotgunSpreadDeg = 35;
+        this.shotgunDistance = 780;
+        this.shotgunSpeed = 320;
 
-        this.shotgunBurstInterval = 2000;  // 🗂️ DIARSIPKAN
-        this.shotgunShotsFired = 0;        // 🗂️ DIARSIPKAN
+        this.shotgunBurstInterval = 2000;
+        this.shotgunShotsFired = 0;
 
-        this.lastSulfurHitTime = 0;        // 🗂️ DIARSIPKAN
-        this.sulfurHitCooldown = 500;      // 🗂️ DIARSIPKAN
+        this.lastSulfurHitTime = 0;
+        this.sulfurHitCooldown = 500;
 
         // ==========================================
-        // 🗂️ BOSS 3 — PANDORAVIRUS (DIARSIPKAN: template Boss 3)
+        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF via loop manager · index 2)
         //    Diameter tetap 0.45, DIAM di tengah, hanya BADAN berputar PELAN
-        //    mengikuti player (rotasi lambat = celah hidup).
-        //    MULUT (runcing): MACHINE GUN 3 barel tiap 0.5s saat streaming,
-        //      lalu RELOAD 7 detik (diam) → ulang. Telegraf ungu 0.5s sebelum stream.
-        //    SAMPING: KIRI aimed, KANAN aimed, INDEPENDEN dari rotasi badan.
-        //    📊 ESKALASI 2 FASE HP (threshold HP ≤ 40 → fase 2):
-        //      fase 1: rotasi 0.45 rad/s, kiri 1s, kanan 2s.
-        //      fase 2: rotasi 0.70 rad/s (lebih cepat tapi masih telat),
-        //              kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
-        //    ⚠️ TRIGGER SPAWN + 6 pemanggilan update(): DIKOMENTARI → tidak muncul.
+        //    mengikuti player. MULUT: machine gun 3 barel /0.5s + reload 7s +
+        //    telegraf ungu 0.5s. SAMPING kiri/kanan aimed independen.
+        //    📊 2 FASE HP (threshold ≤ 60 → fase 2). HP = 120.
         // ==========================================
-        this.boss3KillThreshold = 2;       // 🗂️ DIARSIPKAN (template Boss 3)
-        this.boss3Spawned = false;         // 🗂️ DIARSIPKAN
-        this.boss3 = null;                 // 🗂️ DIARSIPKAN
+        this.boss3KillThreshold = 120;     // ✅ gate sequential index 2
+        this.boss3Spawned = false;
+        this.boss3 = null;
 
-        this.pandoraPellets = [];          // 🗂️ DIARSIPKAN
-        this.pandoraRotAngle = 0;          // 🗂️ DIARSIPKAN
-        this.pandoraTrackSpeed = 0.45;     // 🗂️ DIARSIPKAN
-        this.pelletSpeed = 350;            // 🗂️ DIARSIPKAN
+        this.pandoraPellets = [];
+        this.pandoraRotAngle = 0;
+        this.pandoraTrackSpeed = 0.45;
+        this.pelletSpeed = 350;
 
-        // 🔫 MULUT — machine gun + reload (interval machine gun TETAP 0.5s semua fase)
-        this.mainBurstInterval = 500;      // 🗂️ DIARSIPKAN
-        this.mainBurstBarelOffset = 18;    // 🗂️ DIARSIPKAN
-        this.streamDuration = 3500;        // 🗂️ DIARSIPKAN
-        this.reloadDuration = 7000;        // 🗂️ DIARSIPKAN
+        // 🔫 MULUT — machine gun + reload (interval TETAP 0.5s semua fase)
+        this.mainBurstInterval = 500;
+        this.mainBurstBarelOffset = 18;
+        this.streamDuration = 3500;
+        this.reloadDuration = 7000;
 
-        // 🔫 SAMPING — independen, aimed ke player (interval DI-OVERRIDE per fase)
-        this.sideLeftInterval = 1000;      // 🗂️ DIARSIPKAN
-        this.sideRightInterval = 2000;     // 🗂️ DIARSIPKAN
+        // 🔫 SAMPING — independen, aimed (interval DI-OVERRIDE per fase)
+        this.sideLeftInterval = 1000;
+        this.sideRightInterval = 2000;
 
         // 🟣 Telegraf mulut (ungu 0.5s sebelum stream)
-        this.pandoraTelegrafOn = false;    // 🗂️ DIARSIPKAN
-        this.pandoraTelegrafLead = 500;    // 🗂️ DIARSIPKAN
+        this.pandoraTelegrafOn = false;
+        this.pandoraTelegrafLead = 500;
 
         // State machine mulut: idle|charging|streaming|reloading
-        this.pandoraState = 'idle';        // 🗂️ DIARSIPKAN
-        this.pandoraStateTimer = 0;        // 🗂️ DIARSIPKAN
-        this.lastMainBurstTime = 0;        // 🗂️ DIARSIPKAN
-        this.lastSideLeftTime = 0;         // 🗂️ DIARSIPKAN
-        this.lastSideRightTime = 0;        // 🗂️ DIARSIPKAN
+        this.pandoraState = 'idle';
+        this.pandoraStateTimer = 0;
+        this.lastMainBurstTime = 0;
+        this.lastSideLeftTime = 0;
+        this.lastSideRightTime = 0;
 
         // ⏱️ Cooldown damage peluru ungu boss 3
-        this.lastPandoraHitTime = 0;       // 🗂️ DIARSIPKAN
-        this.pandoraHitCooldown = 500;     // 🗂️ DIARSIPKAN
+        this.lastPandoraHitTime = 0;
+        this.pandoraHitCooldown = 500;
 
         // 📊 BOSS 3 — FASE BERDASARKAN HP (eskalisasi)
-        //    Fase 1 (HP 80–41): rotasi 0.45 rad/s, kiri 1s, kanan 2s.
-        //    Fase 2 (HP ≤ 40) : rotasi 0.70 rad/s (lebih cepat tapi masih telat),
-        //                       kiri 0.5s, kanan 1s. Machine gun tetap 0.5s.
-        this.boss3PhaseIndex = 0;          // 🗂️ DIARSIPKAN
-        this.boss3PhaseThreshold = 40;     // 🗂️ DIARSIPKAN
+        //    Fase 1 (HP 120–61): rotasi 0.45 rad/s, kiri 1s, kanan 2s.
+        //    Fase 2 (HP ≤ 60) : rotasi 0.70 rad/s, kiri 0.5s, kanan 1s. MG tetap 0.5s.
+        this.boss3PhaseIndex = 0;
+        this.boss3PhaseThreshold = 60;     // ✅ FINAL (dulu 40)
         this.boss3Phases = [
             { trackSpeed: 0.45, sideLeftInterval: 1000, sideRightInterval: 2000 },  // fase 1
             { trackSpeed: 0.70, sideLeftInterval: 500,  sideRightInterval: 1000 }   // fase 2
         ];
 
         // ==========================================
-        // 🦈 BOSS 4 — EPULO POOL (AKTIF: WAVE 2 EPULO, MATI=PERMANEN, FASE BISA SELESAI)
-        //    Self-contained: TIDAK masuk obstacles, TIDAK tambah kill count, TIDAK
-        //    ikut gating spawn bakteri. Tiap slot: { sprite, nextSpawnTime, defeated }.
-        //    Gate awal: epuloKillThreshold (2) kill → slot 0 langsung, slot 1 stagger.
-        //    🏁 epuloWaveComplete: true saat KEDUA slot defeated → tak spawn lagi →
-        //       kembali main biasa. Reset di doContinue / scene restart.
-        //    🎨 slot 0 = hijau polos; slot 1 = hijau + AURA UNGU semi-transparan di
-        //       BELAKANG sprite (texture 'epuloAura', depth 19). Tekstur asli tetap utuh.
+        // 🗂️ BOSS 4 — EPULO (DIARSIPKAN / NONAKTIF)
+        //    Variabel TETAP didefinisikan (agar kode arsip di bawah tidak undefined
+        //    saat parse), TAPI TIDAK ADA satu pun kode aktif yang membacanya:
+        //    pemanggilan update(), pembuatan aset create(), blok reset doContinue(),
+        //    & referensi loop manager semuanya DIKOMENTARI → Epulo tak pernah spawn.
         // ==========================================
-        this.epuloKillThreshold = 2;       // ✅ gate awal: pool aktif setelah 2 kill
-        this.maxEpulo = 2;                 // ✅ 2 Epulo sekaligus (naikkan → 3 utk lebih ramai)
-        this.epuloSpeed = 260;             // px/detik kecepatan berenang menyeberang
-        this.epuloRespawnCooldown = 2500;  // ms jeda respawn per slot setelah LOSOS (keluar layar)
-        this.epuloWaveComplete = false;    // 🏁 true = kedua Epulo dikalahkan → fase selesai
+        // this.epuloKillThreshold = 2;     // ❌ SUPERSEDED (Epulo dihapus dari loop)
+        this.maxEpulo = 2;                 // 🗂️ DIARSIPKAN
+        this.epuloSpeed = 260;             // 🗂️ DIARSIPKAN
+        this.epuloRespawnCooldown = 2500;  // 🗂️ DIARSIPKAN
+        this.epuloWaveComplete = false;    // 🗂️ DIARSIPKAN
 
-        // Pool slot. defeated=false → masih berhak spawn (hidup/losos). sprite=null →
-        // kosong. nextSpawnTime stagger: slot 0 = 0 (langsung), slot 1 = cooldown.
         this.epuloSlots = [
             { sprite: null, nextSpawnTime: 0,                        defeated: false },
             { sprite: null, nextSpawnTime: this.epuloRespawnCooldown, defeated: false }
         ];
 
-        // 💥 DAMAGE KE PLAYER (body-pierce, TEMBUS TAMENG — identitas Epulo)
-        this.epuloHitDamage = 1;           // HP player yang hilang per kontak badan
-        this.lastEpuloHitTime = 0;         // cooldown global antar-kontak (anti instant-drain)
-        this.epuloHitCooldown = 500;       // ms
+        this.epuloHitDamage = 25;          // 🗂️ DIARSIPKAN
+        this.lastEpuloHitTime = 0;         // 🗂️ DIARSIPKAN
+        this.epuloHitCooldown = 500;       // 🗂️ DIARSIPKAN
 
-        // 🎯 HITBOX ELLIPTICAL (rotasi-sadar). 2 konstanta pengali untuk TWEAK ukuran:
-        //    WidthMul = sepanjang badan (sumbu lokal X), HeightMul = tebal badan (sumbu Y).
-        //    Default 1.0 = PAS visual. Turunkan (mis 0.6) = hitbox lebih kecil dari gambar;
-        //    naikkan (mis 1.3) = lebih besar. INI cara "tahu seberapa besar".
-        this.epuloHitWidthMul = 1.0;
-        this.epuloHitHeightMul = 1.0;
-
-        // 👁️ DEBUG OVERLAY hitbox (tahap tes). true = gambar elips ungu muda SEMI-
-        //    TRANSPARAN mengikuti tiap Epulo (rotasi-sadar) supaya bentuk & ukuran terlihat.
-        //    Set false setelah puas.
-        this.epuloShowHitbox = true;
+        this.epuloHitWidthMul = 1.0;       // 🗂️ DIARSIPKAN
+        this.epuloHitHeightMul = 1.0;      // 🗂️ DIARSIPKAN
+        this.epuloShowHitbox = true;       // 🗂️ DIARSIPKAN
     }
 
     create(data){
@@ -440,7 +406,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         dualGraphics.generateTexture('bulletCyanBlue', 20, 20);
         dualGraphics.destroy();
 
-        // 🟣 Texture orb sulfur UNGU TERANG (arsip Boss 2)
+        // 🟣 Texture orb sulfur UNGU TERANG (Boss 2)
         const sulfurGraphics = this.add.graphics();
         sulfurGraphics.lineStyle(3, 0xff88ff, 1);   // outline ungu muda terang
         sulfurGraphics.fillStyle(0xff44ff, 1);       // isi ungu terang
@@ -458,42 +424,24 @@ export default class CellDodgerScene extends Phaser.Scene {
         pandoraGraphics.generateTexture('pandoraPellet', 18, 18);
         pandoraGraphics.destroy();
 
-        // 🟣 Texture AURA UNGU untuk pembeda Epulo slot 1 (elips solid; transparansi
-        //    diatur via image.setAlpha saat dipasang, supaya satu angka mudah di-tweak).
-        //    Digambar DI BELAKANG sprite (depth 19) → tekstur hijau asli tetap utuh.
-        const auraGraphics = this.add.graphics();
-        auraGraphics.fillStyle(0x9933ff, 1);          // ungu (alpha via setAlpha nanti)
-        auraGraphics.fillEllipse(50, 50, 100, 100);   // elips unit (distrretch via setDisplaySize)
-        auraGraphics.generateTexture('epuloAura', 100, 100);
-        auraGraphics.destroy();
-
-        // 🦈 Placeholder tekstur Epulo (ANTI-CRASH). Hanya dibuat JIKA key
-        //    'epulo' belum di-preload boot-scene.js. Karena boot SUDAH load
-        //    'epulo' (baris 64), blok ini otomatis DILEWATI → sprite ASLI
-        //    epulo.png (612×181) yang dipakai. Ellips hijau + garis trail kiri.
-        if (!this.textures.exists('epulo')) {
-            const epuloPh = this.add.graphics();
-            epuloPh.lineStyle(4, 0x00ff88, 1);          // outline hijau terang
-            epuloPh.fillStyle(0x00cc66, 0.9);           // isi hijau
-            epuloPh.fillEllipse(150, 45, 280, 80);      // badan spindle
-            epuloPh.fillStyle(0x8844ff, 0.8);           // bintik nukleoid ungu
-            epuloPh.fillCircle(120, 45, 10);
-            epuloPh.fillCircle(170, 50, 8);
-            epuloPh.lineStyle(2, 0x00ff88, 0.7);        // garis trail (kiri)
-            for (let i = 0; i < 6; i++) {
-                epuloPh.lineBetween(20 - i * 3, 30 + i * 6, 60, 30 + i * 6);
-            }
-            epuloPh.generateTexture('epulo', 300, 90);
-            epuloPh.destroy();
-            console.log('🦈 epulo belum di-preload → placeholder dibuat (tambahkan epulo.png di boot-scene.js untuk sprite asli)');
-        }
-
-        // 👁️ Graphics overlay debug hitbox Epulo (elips ungu muda SEMI-TRANSPARAN,
-        //    rotasi-sadar). Digambar ulang tiap frame oleh drawEpuloHitbox() HANYA
-        //    jika epuloShowHitbox. Depth 21 = di atas Epulo (depth 20) supaya garis
-        //    terlihat tapi tidak menutupi sprite. (Fungsi ini JUGA selalu sync aura
-        //    slot 1 ke posisi sprite, terlepas debug on/off.)
-        this.epuloHitboxGfx = this.add.graphics().setDepth(21);
+        /* 🗂️ DIARSIPKAN (Epulo nonaktif) — pembuatan aset Epulo DIBEKUKAN:
+         *    texture 'epuloAura', placeholder 'epulo', & graphics overlay hitbox
+         *    (this.epuloHitboxGfx) TIDAK dibuat lagi. Kode asli tetap utuh di dalam
+         *    komentar ini (tidak dipangkas) agar bisa diaktifkan lagi nanti.
+         *
+         *  // 🟣 Texture AURA UNGU untuk pembeda Epulo slot 1 ...
+         *  const auraGraphics = this.add.graphics();
+         *  auraGraphics.fillStyle(0x9933ff, 1);
+         *  auraGraphics.fillEllipse(50, 50, 100, 100);
+         *  auraGraphics.generateTexture('epuloAura', 100, 100);
+         *  auraGraphics.destroy();
+         *
+         *  // 🦈 Placeholder tekstur Epulo (ANTI-CRASH) ...
+         *  if (!this.textures.exists('epulo')) { ... epuloPh.generateTexture('epulo',300,90); ... }
+         *
+         *  // 👁️ Graphics overlay hitbox Epulo ...
+         *  this.epuloHitboxGfx = this.add.graphics().setDepth(21);
+         */
 
         this.spawnEvent = this.time.addEvent({
             delay: 800,
@@ -552,9 +500,8 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.physics.add.overlap(this.player, this.obstacles, this.hitObstacle, null, this);
         this.physics.add.overlap(this.player, this.dnaItems, this.collectDNA, null, this);
         this.physics.add.overlap(this.projectiles, this.obstacles, this.hitObstacleWithBullet, null, this);
-        // 🦈 CATATAN: damage Epulo TIDAK pakai physics.add.overlap (Epulo bukan physics
-        //    sprite, gerak via tween). Deteksi via manual elliptical check di
-        //    checkEpuloPlayerCollision() & checkEpuloBulletCollision() — lihat bawah.
+        // 🗂️ CATATAN ARSIP: damage Epulo dulu TIDAK pakai physics.add.overlap (Epulo
+        //    bukan physics sprite). Kini Epulo nonaktif → tidak ada deteksi Epulo.
 
         this.isPaused = false;
         this.score = 0;
@@ -715,51 +662,68 @@ export default class CellDodgerScene extends Phaser.Scene {
             }
         }
 
-        // Cleanup peluru yang keluar layar
+        // Cleanup peluru yang keluar layar — 🛡️ SNAPSHOT sebelum destroy (anti-crash 'cut')
+        //    (Dulu pola children.iterate+destroy = sumber crash "reading 'cut'". Kini
+        //     salin array dulu, lalu destroy aman; sekalian tambah batas bawah camH.)
         const camW = this.cameras.main.width;
-        this.projectiles.children.iterate((bullet) => {
-            if (bullet && bullet.active && (bullet.y < -50 || bullet.x < -50 || bullet.x > camW + 50)) {
+        const camH = this.cameras.main.height;
+        const liveBullets = this.projectiles.getChildren().slice();
+        for (let i = 0; i < liveBullets.length; i++) {
+            const bullet = liveBullets[i];
+            if (bullet && bullet.active && (bullet.y < -50 || bullet.y > camH + 50 || bullet.x < -50 || bullet.x > camW + 50)) {
                 bullet.destroy();
             }
-        });
+        }
 
         // ==========================================
-        // 🗂️ BOSS 1 — MIMIVIRUS (DIARSIPKAN)
+        // 🔄 TICK + SPAWN BOSS LOOP MANAGER
+        //    Cooldown di-tick pakai game.loop.delta → karena update() early-return
+        //    saat paused/gameOver, cooldown OTOMATIS beku (freeze total konsisten).
+        //    checkBossLoopSpawn enforce mutex (maks 1 boss) + gate (kill sequential /
+        //    timer random). Spawn baru → reset timer; death → advanceBossLoop reset.
+        // ==========================================
+        this.bossCooldownTimer = Math.min(
+            this.bossCooldownDuration,
+            this.bossCooldownTimer + this.game.loop.delta
+        );
+        this.checkBossLoopSpawn();
+
+        // ==========================================
+        // 👹 BOSS 1 — MIMIVIRUS (AKTIF via loop manager)
         // ==========================================
         this.checkBossCollision();
         this.spawnVirusDuplicate();
         this.checkVirusCollision();
 
         // ==========================================
-        // 🗂️ BOSS 2 — THIOMARGARITA (DIARSIPKAN)
+        // 🫧 BOSS 2 — THIOMARGARITA (AKTIF via loop manager)
         // ==========================================
-        // this.checkBoss2Collision();
-        // this.updateBoss2Growth();   // 📈 growth berdasarkan HP
-        // this.updateSulfurOrbit();   // 🟣 state machine: spawning→orbit→gather→hold→shotgun
-        // this.cleanupShotgunPellets(); // 🟣 buang peluru shotgun yang keluar layar
-        // this.checkSulfurCollision();  // 💥 cek tabrakan peluru ungu vs player
+        this.checkBoss2Collision();
+        this.updateBoss2Growth();      // 📈 growth berdasarkan HP
+        this.updateSulfurOrbit();      // 🟣 state machine: spawning→orbit→gather→hold→shotgun
+        this.cleanupShotgunPellets();  // 🟣 buang peluru shotgun yang keluar layar
+        this.checkSulfurCollision();   // 💥 cek tabrakan peluru ungu vs player
 
         // ==========================================
-        // 🗂️ BOSS 3 — PANDORAVIRUS (DIARSIPKAN)
+        // 📦 BOSS 3 — PANDORAVIRUS (AKTIF via loop manager)
         // ==========================================
-        // this.checkBoss3Collision();        // ❤️ peluru player vs boss (turunkan HP)
-        // this.updateBoss3Phase();           // 📊 eskalasi fase berdasarkan HP
-        // this.updateBoss3Rotation();        // 🔄 rotasi badan mengikuti player (speed per fase)
-        // this.updatePandoraFire();          // 🔫 machine gun mulut 0.5s + reload 7s + samping aimed
-        // this.cleanupPandoraPellets();      // 📦 buang peluru keluar layar
-        // this.checkPandoraCollision();      // 💥 tabrakan peluru ungu vs player
+        this.checkBoss3Collision();        // ❤️ peluru player vs boss (turunkan HP)
+        this.updateBoss3Phase();           // 📊 eskalasi fase berdasarkan HP
+        this.updateBoss3Rotation();        // 🔄 rotasi badan mengikuti player (speed per fase)
+        this.updatePandoraFire();          // 🔫 machine gun mulut 0.5s + reload 7s + samping aimed
+        this.cleanupPandoraPellets();      // 📦 buang peluru keluar layar
+        this.checkPandoraCollision();      // 💥 tabrakan peluru ungu vs player
 
-        // ==========================================
-        // 🦈 BOSS 4 — EPULO POOL (AKTIF: wave 2 epulo crossing random edge + DAMAGE 2 ARAH)
-        //    Gerak menyeberang ditangani TWEEN di class EpuloBoss (ikut freeze
-        //    pauseAll/resumeAll). LOSOS (keluar layar) → handleEpuloExit → respawn.
-        //    MATI kena tembakan → slot.defeated=true → PERMANEN (tak respawn).
-        //    Kedua defeated → epuloWaveComplete → tak spawn lagi → kembali biasa.
-        // ==========================================
-        this.updateEpuloSpawn();
-        this.checkEpuloPlayerCollision();   // 💥 badan Epulo → player (-1 HP, tembus tameng)
-        this.checkEpuloBulletCollision();   // 🔫 peluru player → Epulo (-1 HP, flash merah)
-        this.drawEpuloHitbox();             // 👁️ sync aura slot1 + overlay elips (debug)
+        /* 🗂️ DIARSIPKAN (Epulo nonaktif) — 4 pemanggilan Epulo DIBEKUKAN:
+         *    updateEpuloSpawn / checkEpuloPlayerCollision / checkEpuloBulletCollision /
+         *    drawEpuloHitbox TIDAK dipanggil lagi → Epulo tak pernah spawn & tak ada
+         *    damage body-pierce. Kode asli tetap utuh di bawah (arsip).
+         *
+         *  this.updateEpuloSpawn();
+         *  this.checkEpuloPlayerCollision();
+         *  this.checkEpuloBulletCollision();
+         *  this.drawEpuloHitbox();
+         */
 
         // Difficulty scaling
         this.difficultyTimer++;
@@ -772,10 +736,8 @@ export default class CellDodgerScene extends Phaser.Scene {
         if (this.isPaused || this.isGameOver) return;
 
         // 📉 FASE BOSS AKTIF: Spawn bakteri biasa DITURUNKAN DRASTIS
-        //    Berlaku untuk SEMUA boss aktif (Mimivirus/Thiomargarita/Pandoravirus).
+        //    Berlaku untuk Boss 1–3 (Mimivirus/Thiomargarita/Pandoravirus).
         //    Hanya ~15% peluang spawn saat boss aktif → arena fokus boss fight.
-        //    (Epulo SENGAJA tidak dimasukkan ke cek ini — wave Epulo berdiri sendiri,
-        //     bakteri tetap spawn normal agar player punya target kill utk gate awal.)
         const bossActive = (this.boss && this.boss.active) || (this.boss2 && this.boss2.active) || (this.boss3 && this.boss3.active);
         if (bossActive) {
             if (Math.random() > 0.15) {
@@ -861,7 +823,79 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 1.
+    // ==========================================
+    // 🔄 ===== BOSS LOOP MANAGER (3 BOSS) =====
+    //    Mutex maks 1 boss + cooldown 60s + gate (kill sequential / timer random).
+    //    Index AKTIF: 0=Mimivirus 1=Thiomargarita 2=Pandoravirus. (Epulo DIARSIPKAN.)
+    // ==========================================
+
+    // 🔄 Ada boss hidup? (mutex). Hanya 3 boss aktif (Epulo tidak dicek — diarsipkan).
+    isAnyBossAlive() {
+        if (this.boss && this.boss.active) return true;
+        if (this.boss2 && this.boss2.active) return true;
+        if (this.boss3 && this.boss3.active) return true;
+        // 🗂️ DIARSIPKAN (Epulo): if (this.epuloTurnActive && !this.epuloWaveComplete) return true;
+        return false;
+    }
+
+    // 🔄 Penentu spawn boss berikutnya. Dipanggil tiap frame dari update().
+    //    Guard: tidak ada boss hidup (mutex) + cooldown 60s sudah habis.
+    //    Sequential → gate kill bossSequentialGates[pointer]; Random → gate timer saja.
+    checkBossLoopSpawn() {
+        if (this.isAnyBossAlive()) return;                              // mutex
+        if (this.bossCooldownTimer < this.bossCooldownDuration) return; // jeda belum habis
+
+        if (this.bossLoopMode === 'sequential') {
+            const ptr = this.bossSequentialPointer;
+            if (ptr >= this.bossSequentialGates.length) return;         // (transition handled di advanceBossLoop)
+            if (this.bacteriaKillCount < this.bossSequentialGates[ptr]) return; // gate kill
+            this.spawnBossByIndex(ptr);
+        } else {
+            // random: gate timer SAJA (tanpa kill). AFK = risiko disengaja.
+            if (this.bossShuffleQueue.length === 0) this.refillShuffleQueue();
+            const idx = this.bossShuffleQueue.shift();
+            this.spawnBossByIndex(idx);
+        }
+    }
+
+    // 🔄 Spawn boss sesuai index. Reset flag one-shot per-boss supaya bisa respawn
+    //    lintas loop. Reset cooldown timer ke 0. Index 3 (Epulo) DIARSIPKAN → tidak ada.
+    spawnBossByIndex(i) {
+        this.bossCooldownTimer = 0;
+        if (i === 0) { this.bossSpawned = false;  this.spawnMimivirusBoss(); }
+        else if (i === 1) { this.boss2Spawned = false; this.spawnThiomargaritaBoss(); }
+        else if (i === 2) { this.boss3Spawned = false; this.spawnPandoravirusBoss(); }
+        // 🗂️ DIARSIPKAN (Epulo): else if (i === 3) { this.activateEpuloTurn(); }
+    }
+
+    // 🔄 Isi ulang antrian random dengan permutasi [0,1,2] (Fisher-Yates · 3 boss).
+    refillShuffleQueue() {
+        const q = [0, 1, 2];
+        for (let i = q.length - 1; i > 0; i--) {
+            const j = Phaser.Math.Between(0, i);
+            const tmp = q[i]; q[i] = q[j]; q[j] = tmp;
+        }
+        this.bossShuffleQueue = q;
+        console.log('🔀 LOOP random: queue di-shuffle → [' + q.join(',') + ']');
+    }
+
+    // 🔄 Dipanggil SAAT sebuah boss MATI (endBossFight(0)/endBoss2Fight(1)/endBoss3Fight(2)).
+    //    Mulai jeda 60s; di sequential majukan pointer; jika loop 1 tuntas (3 boss) →
+    //    pindah random + refill queue.
+    advanceBossLoop(defeatedType) {
+        this.bossCooldownTimer = 0; // mulai hitung jeda antar-boss
+        if (this.bossLoopMode === 'sequential') {
+            this.bossSequentialPointer++;
+            if (this.bossSequentialPointer >= this.bossSequentialGates.length) {
+                this.bossLoopMode = 'random';
+                this.refillShuffleQueue();
+                console.log('🔁 LOOP 1 (sequential) SELESAI → pindah LOOP 2+ (random shuffle).');
+            }
+        }
+        // random: tidak perlu apa-apa (queue di-pop saat spawn; refill saat kosong).
+    }
+
+    // 👹 BOSS 1 — MIMIVIRUS (AKTIF via loop manager · index 0)
     spawnMimivirusBoss() {
         if (this.bossSpawned) return;
         this.bossSpawned = true;
@@ -871,16 +905,18 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.boss = new MimivirusBoss(this, width / 2, -150, width / 2, 180);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 1.
+    // 👹 BOSS 1 — tabrakan peluru vs boss (SNAPSHOT array anti-crash).
     checkBossCollision() {
         if (!this.boss || !this.boss.active) return;
 
         const bossRadius = (this.boss.displayWidth / 2) + 12;
         let gotHit = false;
 
-        this.projectiles.children.iterate((bullet) => {
-            if (gotHit) return;
-            if (!bullet.active) return;
+        // 🛡️ Snapshot sebelum destroy (hindari mutate-while-iterate Group → crash 'cut').
+        const bullets = this.projectiles.getChildren().slice();
+        for (let i = 0; i < bullets.length; i++) {
+            const bullet = bullets[i];
+            if (!bullet || !bullet.active) continue;
 
             const dx = bullet.x - this.boss.x;
             const dy = bullet.y - this.boss.y;
@@ -889,8 +925,9 @@ export default class CellDodgerScene extends Phaser.Scene {
             if (dist < bossRadius) {
                 bullet.destroy();
                 gotHit = true;
+                break; // 1 peluru per frame
             }
-        });
+        }
 
         if (gotHit) {
             this.boss.hp--;
@@ -916,7 +953,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 1.
+    // 👹 BOSS 1 — spawn duplikat (minion) selama boss hidup & tiba.
     spawnVirusDuplicate() {
         if (!this.boss || !this.boss.active || !this.boss.arrived) return;
 
@@ -931,12 +968,13 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.virusDuplicates.push(duplicate);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 1.
+    // 👹 BOSS 1 — tabrakan duplikat vs player & vs peluru (SNAPSHOT anti-crash).
     checkVirusCollision() {
         if (this.virusDuplicates.length === 0) return;
 
         const playerRadius = (this.player.displayWidth / 2);
 
+        // duplikat vs player (array splice aman — bukan Group Phaser)
         for (let i = this.virusDuplicates.length - 1; i >= 0; i--) {
             const dup = this.virusDuplicates[i];
             if (!dup || !dup.active) {
@@ -966,8 +1004,11 @@ export default class CellDodgerScene extends Phaser.Scene {
             }
         }
 
-        this.projectiles.children.iterate((bullet) => {
-            if (!bullet || !bullet.active) return;
+        // 🛡️ peluru vs duplikat — SNAPSHOT array sebelum destroy (anti-crash 'cut').
+        const bullets = this.projectiles.getChildren().slice();
+        for (let bi = 0; bi < bullets.length; bi++) {
+            const bullet = bullets[bi];
+            if (!bullet || !bullet.active) continue;
 
             for (let i = this.virusDuplicates.length - 1; i >= 0; i--) {
                 const dup = this.virusDuplicates[i];
@@ -997,13 +1038,13 @@ export default class CellDodgerScene extends Phaser.Scene {
                         console.log(`🧬 Virus duplicate destroyed! +5 kills. Total: ${this.bacteriaKillCount}`);
                     }
 
-                    break;
+                    break; // 1 dup per peluru
                 }
             }
-        });
+        }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 1.
+    // 👹 BOSS 1 — akhir pertarungan → advanceBossLoop(0).
     endBossFight() {
         if (this.boss) {
             this.tweens.killTweensOf(this.boss);
@@ -1017,14 +1058,13 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.virusDuplicates = [];
 
         console.log('👹 BOSS FIGHT: Mimivirus defeated!');
+        this.advanceBossLoop(0); // 🔄 manajer: boss 1 mati → jeda + maju pointer
     }
 
     // ==========================================
-    // 🗂️ BOSS 2 — THIOMARGARITA (DIARSIPKAN)
-    //    Semua fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 BOSS 2 — THIOMARGARITA (AKTIF via loop manager · index 1)
     // ==========================================
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
     spawnThiomargaritaBoss() {
         if (this.boss2Spawned) return;
         this.boss2Spawned = true;
@@ -1035,16 +1075,17 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.boss2 = new ThiomargaritaBoss(this, width / 2, -150, width / 2, height / 2);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 tabrakan peluru vs boss (SNAPSHOT anti-crash).
     checkBoss2Collision() {
         if (!this.boss2 || !this.boss2.active) return;
 
         const bossRadius = (this.boss2.displayWidth / 2) + 12;
         let gotHit = false;
 
-        this.projectiles.children.iterate((bullet) => {
-            if (gotHit) return;
-            if (!bullet.active) return;
+        const bullets = this.projectiles.getChildren().slice();
+        for (let i = 0; i < bullets.length; i++) {
+            const bullet = bullets[i];
+            if (!bullet || !bullet.active) continue;
 
             const dx = bullet.x - this.boss2.x;
             const dy = bullet.y - this.boss2.y;
@@ -1053,8 +1094,9 @@ export default class CellDodgerScene extends Phaser.Scene {
             if (dist < bossRadius) {
                 bullet.destroy();
                 gotHit = true;
+                break;
             }
-        });
+        }
 
         if (gotHit) {
             this.boss2.hp--;
@@ -1070,7 +1112,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 tabrakan orb sulfur / pellet shotgun vs player (cooldown 500ms).
     checkSulfurCollision() {
         if (this.isGameOver || this.isPaused) return;
         if (!this.boss2 || !this.boss2.active) return;
@@ -1123,7 +1165,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 apply damage sulfur (tameng dulu, lalu HP).
     applySulfurDamage() {
         if (this.shieldLevel > 0) {
             this.breakShieldLayer();
@@ -1142,7 +1184,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 growth berdasarkan HP (fase 0/1/2).
     updateBoss2Growth() {
         if (!this.boss2 || !this.boss2.active) return;
 
@@ -1177,7 +1219,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         console.log(`📈 THIOMARGARITA GROWTH → fase ${targetPhase} (scale ${phase.scale}, cincin ${phase.orbRadius}px, shotgun ${phase.shotgunBursts}×, HP ${hp})`);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 state machine sulfur ring (spawn→orbit→gather→hold→shotgun→cooldown).
     updateSulfurOrbit() {
         if (!this.boss2 || !this.boss2.active) {
             if (this.sulfurOrbs.length > 0) {
@@ -1327,7 +1369,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 posisi orb mengelilingi boss (orbit).
     applyOrbitPositions() {
         const R = this.sulfurOrbRadius;
         for (let i = 0; i < this.sulfurOrbs.length; i++) {
@@ -1341,7 +1383,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 firing shotgun radial (25 pellet, spread ±35°).
     fireShotgun() {
         if (!this.boss2 || !this.boss2.active) return;
 
@@ -1392,7 +1434,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         console.log(`🟣 Shotgun fired! ${count} pellets, spread ±${this.shotgunSpreadDeg}°, jarak ${distance}px`);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 cleanup pellet shotgun keluar layar.
     cleanupShotgunPellets() {
         if (this.shotgunPellets.length === 0) return;
         const camW = this.cameras.main.width;
@@ -1410,7 +1452,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 2.
+    // 🫧 akhir pertarungan → advanceBossLoop(1).
     endBoss2Fight() {
         if (this.boss2) {
             this.tweens.killTweensOf(this.boss2);
@@ -1439,18 +1481,16 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.sulfurOrbRadius = this.boss2GrowthPhases[0].orbRadius;
 
         console.log('🫧 BOSS FIGHT: Thiomargarita defeated!');
+        this.advanceBossLoop(1); // 🔄 manajer: boss 2 mati → jeda + maju pointer
     }
 
     // ==========================================
-    // 🗂️ BOSS 3 — PANDORAVIRUS (DIARSIPKAN)
-    //    Semua fungsi tetap utuh sebagai template Boss 3.
-    //    Diameter tetap, DIAM di tengah, hanya BADAN berputar PELAN mengikuti
-    //    player. MULUT (runcing): MACHINE GUN 3 barel tiap 0.5s saat streaming,
-    //    lalu RELOAD 7 detik (diam). Telegraf ungu 0.5s sebelum stream.
-    //    SAMPING: KIRI & KANAN aimed independen. 📊 Eskalasi 2 fase HP.
+    // 📦 BOSS 3 — PANDORAVIRUS (AKTIF via loop manager · index 2)
+    //    DIAM di tengah, hanya BADAN berputar pelan tracking player. MULUT machine
+    //    gun 0.5s + reload 7s + telegraf ungu. SAMPING kiri/kanan aimed independen.
+    //    📊 2 fase HP (threshold ≤ 60). HP = 120.
     // ==========================================
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     spawnPandoravirusBoss() {
         if (this.boss3Spawned) return;
         this.boss3Spawned = true;
@@ -1461,16 +1501,17 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.boss3 = new PandoravirusBoss(this, width / 2, -150, width / 2, height / 2);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
+    // 📦 tabrakan peluru vs boss (SNAPSHOT anti-crash).
     checkBoss3Collision() {
         if (!this.boss3 || !this.boss3.active) return;
 
         const bossRadius = (this.boss3.displayWidth / 2) + 12;
         let gotHit = false;
 
-        this.projectiles.children.iterate((bullet) => {
-            if (gotHit) return;
-            if (!bullet.active) return;
+        const bullets = this.projectiles.getChildren().slice();
+        for (let i = 0; i < bullets.length; i++) {
+            const bullet = bullets[i];
+            if (!bullet || !bullet.active) continue;
 
             const dx = bullet.x - this.boss3.x;
             const dy = bullet.y - this.boss3.y;
@@ -1479,8 +1520,9 @@ export default class CellDodgerScene extends Phaser.Scene {
             if (dist < bossRadius) {
                 bullet.destroy();
                 gotHit = true;
+                break;
             }
-        });
+        }
 
         if (gotHit) {
             this.boss3.hp--;
@@ -1500,12 +1542,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📊 BOSS 3 — ESKALASI FASE BERDASARKAN HP
-    //    Cek tiap frame: HP boss menentukan fase. Saat fase berubah → override
-    //    pandoraTrackSpeed, sideLeftInterval, sideRightInterval dari boss3Phases.
-    //    Machine gun (mainBurstInterval) TETAP 0.5s di semua fase.
-    //    Threshold: HP 80–41 → fase 1 | HP ≤ 40 → fase 2.
+    // 📊 BOSS 3 — ESKALASI FASE BERDASARKAN HP (threshold ≤ 60 → fase 2).
     updateBoss3Phase() {
         if (!this.boss3 || !this.boss3.active) return;
 
@@ -1515,7 +1552,6 @@ export default class CellDodgerScene extends Phaser.Scene {
 
         if (targetPhase === this.boss3PhaseIndex) return;
 
-        // Fase berubah → override parameter turret/rotasi
         this.boss3PhaseIndex = targetPhase;
         const phase = this.boss3Phases[targetPhase];
 
@@ -1526,28 +1562,18 @@ export default class CellDodgerScene extends Phaser.Scene {
         console.log(`📊 PANDORAVIRUS PHASE → fase ${targetPhase + 1} (rotasi ${phase.trackSpeed} rad/s, kiri ${phase.sideLeftInterval}ms, kanan ${phase.sideRightInterval}ms, HP ${hp})`);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📦 BOSS 3 — ROTASI BADAN PELAN MENGIKUTI PLAYER
-    //    Badan TIDAK pindah posisi, cuma muter di tempat. Kecepatan sudut
-    //    terbatas (pandoraTrackSpeed, di-override per fase) → player gerak cepat
-    //    bikin mulut KETINGGALAN = celah hidup. Fase 2 speed naik tapi masih telat.
+    // 📦 BOSS 3 — ROTASI BADAN PELAN MENGIKUTI PLAYER (speed per fase, masih telat).
     updateBoss3Rotation() {
         if (!this.boss3 || !this.boss3.active || !this.boss3.arrived) return;
 
-        // Arah dunia yang diinginkan untuk MULUT (ujung runcing).
-        // Gambar teardrop runcing ke ATAS = vektor maju lokal angle -PI/2.
-        // Setelah rotation R, maju dunia = R - PI/2. Kita mau itu = arah ke player.
-        // → R_target = atan2(dy,dx) + PI/2.
         const dx = this.player.x - this.boss3.x;
         const dy = this.player.y - this.boss3.y;
         const targetRot = Math.atan2(dy, dx) + Math.PI / 2;
 
-        // Selisih sudut terpendek (-PI..PI)
         let diff = targetRot - this.pandoraRotAngle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
 
-        // Batasi step per frame = trackSpeed * dt (rotasi PELAN, speed per fase)
         const delta = this.game.loop.delta; // ms
         const maxStep = this.pandoraTrackSpeed * (delta / 1000);
         if (diff > maxStep) diff = maxStep;
@@ -1557,14 +1583,8 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.boss3.setRotation(this.pandoraRotAngle);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📦 BOSS 3 — STATE MACHINE MULUT (machine gun + reload) + SAMPING INDEPENDEN
-    //    MULUT : charging(telegraf 0.5s) → streaming(3.5s, burst 0.5s) →
-    //            reloading(7s, diam) → charging → ulang.
-    //    SAMPING: KIRI & KANAN aimed, interval di-override per fase (updateBoss3Phase).
-    //            Jalan terus di SEMUA state (independen dari mulut/reload).
+    // 📦 BOSS 3 — STATE MACHINE MULUT (machine gun + reload) + SAMPING INDEPENDEN.
     updatePandoraFire() {
-        // Bersihkan peluru yatim (boss mati / destroy)
         if (!this.boss3 || !this.boss3.active) {
             if (this.pandoraPellets.length > 0) {
                 this.pandoraPellets.forEach(p => { if (p && p.active) p.destroy(); });
@@ -1573,7 +1593,6 @@ export default class CellDodgerScene extends Phaser.Scene {
             return;
         }
 
-        // Hanya aktif setelah boss tiba (selesai tween turun)
         if (!this.boss3.arrived) return;
 
         const delta = this.game.loop.delta; // ms
@@ -1581,8 +1600,6 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.pandoraStateTimer += delta;
 
         // 🔫 SAMPING — INDEPENDEN, jalan terus di semua state, aimed ke player.
-        //    Interval dibaca dari this.sideLeftInterval / this.sideRightInterval
-        //    yang di-override per fase oleh updateBoss3Phase().
         if (now - this.lastSideLeftTime >= this.sideLeftInterval) {
             this.lastSideLeftTime = now;
             this.firePandoraSide('left');
@@ -1595,7 +1612,6 @@ export default class CellDodgerScene extends Phaser.Scene {
         switch (this.pandoraState) {
 
             case 'idle':
-                // Masuk charging begitu arrived
                 this.pandoraState = 'charging';
                 this.pandoraStateTimer = 0;
                 this.pandoraTelegrafOn = true;
@@ -1609,13 +1625,12 @@ export default class CellDodgerScene extends Phaser.Scene {
                     this.boss3.clearTint();
                     this.pandoraState = 'streaming';
                     this.pandoraStateTimer = 0;
-                    this.lastMainBurstTime = 0; // burst pertama langsung
+                    this.lastMainBurstTime = 0;
                     console.log('📦 Pandoravirus: STREAMING (machine gun 3 barel / 0.5s, 3.5s)');
                 }
                 break;
 
             case 'streaming':
-                // Machine gun: burst 3 barel tiap 0.5s (interval TETAP semua fase)
                 if (now - this.lastMainBurstTime >= this.mainBurstInterval) {
                     this.lastMainBurstTime = now;
                     this.firePandoraMain();
@@ -1628,7 +1643,6 @@ export default class CellDodgerScene extends Phaser.Scene {
                 break;
 
             case 'reloading':
-                // Mulut diam (tidak tembak). Samping tetap jalan (di atas).
                 if (this.pandoraStateTimer >= this.reloadDuration) {
                     this.pandoraState = 'charging';
                     this.pandoraStateTimer = 0;
@@ -1640,28 +1654,23 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
     // 📦 TURRET MULUT — 3 barel PARALEL dari ujung runcing, arah ikut rotasi badan.
-    //    Dipanggil tiap 0.5s SAAT streaming (machine gun). Interval TETAP semua fase.
     firePandoraMain() {
         if (!this.boss3 || !this.boss3.active) return;
 
-        // Arah dunia mulut = rotasi badan - PI/2 (karena gambar runcing ke atas)
         const a = this.pandoraRotAngle - Math.PI / 2;
         const dirX = Math.cos(a);
         const dirY = Math.sin(a);
-        // Tegak lurus (untuk sebar 3 barel paralel)
         const perpX = -dirY;
         const perpY = dirX;
 
-        // Origin di ujung runcing (mulut)
         const reach = (this.boss3.displayHeight / 2) * 0.85;
         const mx = this.boss3.x + dirX * reach;
         const my = this.boss3.y + dirY * reach;
 
         const off = this.mainBurstBarelOffset;
         const offsets = [-off, 0, off];
-        const travel = 1200; // jarak tempuh peluru (cukup menyeberang layar)
+        const travel = 1200;
         const duration = (travel / this.pelletSpeed) * 1000;
 
         for (let i = 0; i < offsets.length; i++) {
@@ -1689,23 +1698,18 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📦 TURRET SAMPING — INDEPENDEN dari rotasi badan, aimed/MENGEJAR player.
-    //    side='left'  → origin sisi kiri badan (dunia-tetap), interval per fase.
-    //    side='right' → origin sisi kanan badan (dunia-tetap), interval per fase.
+    // 📦 TURRET SAMPING — INDEPENDEN rotasi, aimed/MENGEJAR player.
     firePandoraSide(side) {
         if (!this.boss3 || !this.boss3.active) return;
 
         const player = this.player;
         if (!player || !player.active) return;
 
-        // Origin di sisi kiri/kanan badan (dunia-tetap horizontal, boss diam di tengah)
         const sideReach = (this.boss3.displayWidth / 2) * 0.8;
         const sign = side === 'left' ? -1 : 1;
         const sx = this.boss3.x + sign * sideReach;
         const sy = this.boss3.y;
 
-        // 🎯 ARAH = aim/MENGEJAR player (independen dari hadap badan)
         const dx = player.x - sx;
         const dy = player.y - sy;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -1734,8 +1738,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.pandoraPellets.push(p);
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📦 Cleanup peluru Pandoravirus yang keluar layar
+    // 📦 Cleanup peluru Pandoravirus keluar layar.
     cleanupPandoraPellets() {
         if (this.pandoraPellets.length === 0) return;
         const camW = this.cameras.main.width;
@@ -1753,9 +1756,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📦 CEK TABRAKAN PELURU UNGU vs PLAYER (DAMAGE AKTIF)
-    //    Aturan global: tameng -1 dulu, habis → HP -1 + blink. Cooldown 500ms.
+    // 📦 CEK TABRAKAN PELURU UNGU vs PLAYER (tameng -1 dulu, habis → HP -1; cooldown 500ms).
     checkPandoraCollision() {
         if (this.isGameOver || this.isPaused) return;
         if (!this.boss3 || !this.boss3.active) return;
@@ -1764,7 +1765,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         if (now - this.lastPandoraHitTime < this.pandoraHitCooldown) return;
 
         const playerRadius = (this.player.displayWidth / 2);
-        const pelletRadius = 9 * 0.8 + 4; // ~11px (scale 0.8 + margin)
+        const pelletRadius = 9 * 0.8 + 4;
         let hit = false;
 
         for (let i = this.pandoraPellets.length - 1; i >= 0; i--) {
@@ -1780,7 +1781,7 @@ export default class CellDodgerScene extends Phaser.Scene {
                 p.destroy();
                 this.pandoraPellets.splice(i, 1);
                 hit = true;
-                break; // 1 hit per frame (cooldown handle sisanya)
+                break;
             }
         }
 
@@ -1789,8 +1790,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📦 Helper: apply damage dari peluru ungu boss 3 (shield dulu, lalu HP)
+    // 📦 Helper damage peluru ungu boss 3 (shield dulu, lalu HP).
     applyPandoraDamage() {
         if (this.shieldLevel > 0) {
             this.breakShieldLayer();
@@ -1809,8 +1809,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         }
     }
 
-    // 🗂️ DIARSIPKAN — fungsi tetap utuh sebagai template Boss 3.
-    // 📦 BOSS 3 — AKHIR PERTARUNGAN
+    // 📦 BOSS 3 — AKHIR PERTARUNGAN → advanceBossLoop(2).
     endBoss3Fight() {
         if (this.boss3) {
             this.tweens.killTweensOf(this.boss3);
@@ -1819,13 +1818,11 @@ export default class CellDodgerScene extends Phaser.Scene {
             this.boss3 = null;
         }
 
-        // bersihkan peluru pandora
         this.pandoraPellets.forEach(p => {
             if (p && p.active) p.destroy();
         });
         this.pandoraPellets = [];
 
-        // reset state machine mulut + telegraf + rotasi + timer samping + cooldown
         this.pandoraState = 'idle';
         this.pandoraStateTimer = 0;
         this.pandoraRotAngle = 0;
@@ -1835,241 +1832,31 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.lastSideRightTime = 0;
         this.lastPandoraHitTime = 0;
 
-        // 📊 reset fase ke fase 1 + override parameter balik ke fase 1
         this.boss3PhaseIndex = 0;
         this.pandoraTrackSpeed = this.boss3Phases[0].trackSpeed;
         this.sideLeftInterval = this.boss3Phases[0].sideLeftInterval;
         this.sideRightInterval = this.boss3Phases[0].sideRightInterval;
 
         console.log('📦 BOSS FIGHT: Pandoravirus defeated!');
+        this.advanceBossLoop(2); // 🔄 manajer: boss 3 mati → jeda + maju pointer (→ random)
     }
 
-    // ==========================================
-    // 🦈 BOSS 4 — EPULO POOL (AKTIF: WAVE 2 EPULO, MATI=PERMANEN, FASE BISA SELESAI)
-    //    Self-contained. Gate awal: epuloKillThreshold (2) kill → pool terisi.
-    //    Tiap slot: { sprite, nextSpawnTime, defeated }.
-    //      • LOSOS (keluar layar, tween onComplete) → handleEpuloExit → respawn.
-    //      • MATI (hp<=0 di checkEpuloBulletCollision) → defeated=true, NO respawn.
-    //    Kedua defeated → epuloWaveComplete → updateEpuloSpawn early-return →
-    //    tidak spawn lagi → arena bersih, kembali main biasa.
-    //    🎨 slot 0 = hijau polos; slot 1 = hijau + aura ungu semi-transparan di
-    //       BELAKANG sprite (texture 'epuloAura', depth 19). Tekstur asli utuh.
-    // ==========================================
-
-    // 🦈 Penjadwal pool Epulo (dipanggil tiap frame dari update()).
-    //    Guard: wave belum selesai & gate kill terpenuhi. Skip slot defeated (mati
-    //    permanen) & slot yang masih ada sprite / belum waktunya respawn (losos).
-    //    Jika TIDAK ada slot belum-defeated → wave selesai.
-    updateEpuloSpawn() {
-        if (this.epuloWaveComplete) return;                              // 🏁 fase sudah berakhir
-        if (this.bacteriaKillCount < this.epuloKillThreshold) return;   // gate awal 2 kill
-
-        const now = this.time.now;
-        let anyNotDefeated = false;
-
-        for (let i = 0; i < this.epuloSlots.length; i++) {
-            const slot = this.epuloSlots[i];
-            if (slot.defeated) continue;                 // ☠️ mati permanen → tak pernah spawn lagi
-            anyNotDefeated = true;                       // masih ada Epulo yang "berhak" hidup
-            if (slot.sprite) continue;                   // sedang ada di layar
-            if (now < slot.nextSpawnTime) continue;      // jeda respawn (habis losos) belum tiba
-            this.spawnEpuloBoss(i);                      // isi slot i
-        }
-
-        // 🏁 Kedua slot sudah defeated → tidak ada lagi yang bisa spawn → fase selesai.
-        if (!anyNotDefeated) {
-            this.epuloWaveComplete = true;
-            console.log('🦈 BOSS FIGHT SELESAI: kedua Epulo dikalahkan → kembali main seperti biasa.');
-        }
-    }
-
-    // 🦈 Spawn Epulo ke SLOT tertentu dari sisi ACAK (0=kiri,1=kanan,2=atas,3=bawah).
-    //    Start off-screen (margin 500), target off-screen sisi seberang (crossing
-    //    lurus). Rotation = atan2(arah gerak) → trail selalu di belakang badan.
-    //    slotIndex disimpan ke sprite agar onComplete (losos) tahu slot mana di-reset,
-    //    DAN agar class bisa memasang aura pembeda (slot 1 = ungu di belakang).
-    spawnEpuloBoss(slotIndex) {
-        const slot = this.epuloSlots[slotIndex];
-        if (!slot || slot.sprite || slot.defeated) return;
-
-        const W = this.cameras.main.width;
-        const H = this.cameras.main.height;
-        const margin = 500; // cukup jauh agar badan scale 0.7 benar2 off-screen saat masuk
-
-        const side = Phaser.Math.Between(0, 3);
-        let sx, sy, tx, ty;
-
-        if (side === 0) {            // KIRI → kanan (horizontal)
-            sy = Phaser.Math.Between(100, H - 100);
-            sx = -margin; tx = W + margin; ty = sy;
-        } else if (side === 1) {     // KANAN → kiri (horizontal)
-            sy = Phaser.Math.Between(100, H - 100);
-            sx = W + margin; tx = -margin; ty = sy;
-        } else if (side === 2) {     // ATAS → bawah (vertikal)
-            sx = Phaser.Math.Between(100, W - 100);
-            sy = -margin; ty = H + margin; tx = sx;
-        } else {                     // BAWAH → atas (vertikal)
-            sx = Phaser.Math.Between(100, W - 100);
-            sy = H + margin; ty = -margin; tx = sx;
-        }
-
-        const angle = Math.atan2(ty - sy, tx - sx);
-        slot.sprite = new EpuloBoss(this, sx, sy, tx, ty, angle, slotIndex);
-    }
-
-    // 🦈 Dipanggil class EpuloBoss SAAT LOSOS (tween onComplete = keluar layar, BUKAN
-    //    kematian). Reset sprite slot + jadwalkan respawn sisi acak baru. Slot TIDAK
-    //    ditandai defeated (karena lolos ≠ dikalahkan) → masih berhak spawn lagi.
-    //    Kematian ditangani terpisah di checkEpuloBulletCollision (defeated=true, no respawn).
-    handleEpuloExit(slotIndex) {
-        const slot = this.epuloSlots[slotIndex];
-        if (!slot) return;
-        slot.sprite = null;
-        slot.nextSpawnTime = this.time.now + this.epuloRespawnCooldown;
-    }
-
-    // 🦈 HELPER HITBOX ELLIPTICAL ROTASI-SADAR (dipakai KEDUA arah damage).
-    //    Transform vektor (px,py)-epulo ke frame lokal Epulo (rotate -rotation),
-    //    lalu uji persamaan elips (lx/rx)^2 + (ly/ry)^2 <= 1.
-    //    rx = setengah PANJANG badan (displayWidth/2 * WidthMul), ry = setengah TEBAL
-    //    (displayHeight/2 * HeightMul). Karena tekstur spindle horizontal & rotation
-    //    = arah gerak, sumbu panjang otomatis mengikuti badan (horizontal/vertikal/diagonal).
-    epuloEllipseHit(e, px, py) {
-        const dx = px - e.x;
-        const dy = py - e.y;
-        const cos = Math.cos(-e.rotation);
-        const sin = Math.sin(-e.rotation);
-        const lx = dx * cos - dy * sin;   // koordinat lokal sepanjang badan
-        const ly = dx * sin + dy * cos;   // koordinat lokal tegak lurus badan
-        const rx = (e.displayWidth / 2) * this.epuloHitWidthMul;
-        const ry = (e.displayHeight / 2) * this.epuloHitHeightMul;
-        if (rx <= 0 || ry <= 0) return false;
-        return (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry) <= 1;
-    }
-
-    // 💥 (a) DAMAGE KE PLAYER: kontak badan Epulo = -1 HP LANGSUNG, TEMBUS TAMENG
-    //    (identitas Epulo "force field percuma"). Cooldown global 500ms + blink merah.
-    //    Badan TIDAK hilang saat menyentuh player (terus jadi ancaman). 1 hit/frame.
-    checkEpuloPlayerCollision() {
-        if (this.isGameOver || this.isPaused) return;
-        if (!this.player || !this.player.active) return;
-
-        const now = this.time.now;
-        if (now - this.lastEpuloHitTime < this.epuloHitCooldown) return;
-
-        for (let i = 0; i < this.epuloSlots.length; i++) {
-            const e = this.epuloSlots[i].sprite;
-            if (!e || !e.active) continue;
-
-            if (this.epuloEllipseHit(e, this.player.x, this.player.y)) {
-                // TEMBUS TAMENG: langsung potong HP player (abaikan shieldLevel)
-                this.playerHP = Math.max(0, this.playerHP - this.epuloHitDamage);
-                this.updateHUD();
-
-                this.player.setTint(0xff0000);
-                this.time.delayedCall(200, () => {
-                    if (this.player && this.player.active) this.player.clearTint();
-                });
-
-                this.lastEpuloHitTime = now;
-
-                if (this.playerHP <= 0) {
-                    this.showContinueScreen();
-                }
-                break; // 1 kontak per frame (cooldown handle sisanya)
-            }
-        }
-    }
-
-    // 🔫 (b) DAMAGE KE EPULO: peluru player kena badan = -1 HP Epulo + flash MERAH 120ms.
-    //    HP 7/instance (TES). Saat hp<=0 → destroy + slot.defeated=TRUE (PERMANEN,
-    //    TIDAK dijadwalkan respawn — beda dgn losos/keluar-layar). Fase selesai saat
-    //    kedua slot defeated (dicek updateEpuloSpawn).
-    //    🛡️ SNAPSHOT array peluru SEBELUM destroy (hindari mutate-while-iterate Group
-    //       Phaser → sumber crash "Cannot read properties of null (reading 'cut')").
-    //    🎨 Sprite SELALU tekstur asli → flash pakai tint multiply seragam (setTint
-    //       merah → clearTint). Pembeda slot 1 = aura ungu di belakang (bukan tint badan).
-    checkEpuloBulletCollision() {
-        if (this.isGameOver || this.isPaused) return;
-
-        // Copy reference peluru ke array biasa; destroy tidak merusak iterasi.
-        const bullets = this.projectiles.getChildren().slice();
-
-        for (let i = 0; i < this.epuloSlots.length; i++) {
-            const e = this.epuloSlots[i].sprite;
-            if (!e || !e.active) continue;
-
-            for (let b = 0; b < bullets.length; b++) {
-                const bullet = bullets[b];
-                if (!bullet || !bullet.active) continue;
-
-                if (this.epuloEllipseHit(e, bullet.x, bullet.y)) {
-                    bullet.destroy();
-
-                    e.hp--;
-
-                    // 💥 flash MERAH tiap kena (tint multiply; sprite tetap asli)
-                    e.setTint(0xff0000);
-                    this.time.delayedCall(120, () => {
-                        if (e && e.active) e.clearTint();
-                    });
-
-                    if (e.hp <= 0) {
-                        // ☠️ MATI KENA TEMBAKAN → PERMANEN. Kill tween dulu agar onComplete
-                        //    (losos) TIDAK terpicu → handleEpuloExit TIDAK dipanggil → tak respawn.
-                        this.tweens.killTweensOf(e);
-                        e.destroy();                       // override destroy() ikut buang aura
-                        const slot = this.epuloSlots[i];
-                        slot.sprite = null;
-                        slot.defeated = true;   // 🚫 tak pernah spawn lagi
-                        console.log(`🦈 Epulo (slot ${i}) DEFEATED permanen (tidak respawn).`);
-                        break; // e sudah mati → stop cek peluru lain untuk slot ini
-                    }
-                }
-            }
-        }
-    }
-
-    // 👁️ Per-frame maintenance visual Epulo: SELALU sync aura slot 1 ke posisi sprite
-    //    (rotasi konstan krn crossing lurus → cuma x,y), lalu JIKA epuloShowHitbox=true
-    //    gambar outline elips ungu muda SEMI-TRANSPARAN (alpha 0.35) sebagai debug hitbox.
-    //    Debug off → aura tetap sinkron (pembeda warna tak bergantung debug).
-    drawEpuloHitbox() {
-        if (!this.epuloHitboxGfx) return;
-
-        const show = this.epuloShowHitbox;
-        this.epuloHitboxGfx.clear();
-        if (show) this.epuloHitboxGfx.lineStyle(2, 0xff66ff, 0.35); // ungu muda SEMI-TRANSPARAN
-
-        for (let i = 0; i < this.epuloSlots.length; i++) {
-            const e = this.epuloSlots[i].sprite;
-            if (!e || !e.active) continue;
-
-            // 🎨 sync aura pembeda (slot 1) ke badan — rotasi sudah konstan di ctor.
-            if (e.aura) { e.aura.x = e.x; e.aura.y = e.y; }
-
-            if (!show) continue;
-
-            const rx = (e.displayWidth / 2) * this.epuloHitWidthMul;
-            const ry = (e.displayHeight / 2) * this.epuloHitHeightMul;
-            const cos = Math.cos(e.rotation);
-            const sin = Math.sin(e.rotation);
-
-            this.epuloHitboxGfx.beginPath();
-            const SEG = 32;
-            for (let a = 0; a <= SEG; a++) {
-                const t = (a / SEG) * Math.PI * 2;
-                const ex = Math.cos(t) * rx;
-                const ey = Math.sin(t) * ry;
-                // rotate lokal → dunia (searah rotation Epulo)
-                const wx = e.x + ex * cos - ey * sin;
-                const wy = e.y + ex * sin + ey * cos;
-                if (a === 0) this.epuloHitboxGfx.moveTo(wx, wy);
-                else this.epuloHitboxGfx.lineTo(wx, wy);
-            }
-            this.epuloHitboxGfx.strokePath();
-        }
-    }
+    /* 🗂️ DIARSIPKAN (Epulo nonaktif) — SEMUA fungsi Epulo TETAP UTUH di dalam blok
+     *    komentar ini (tidak dipangkas), TAPI tidak ada satu pun yang dipanggil dari
+     *    update()/loop-manager/doContinue() → Epulo tak pernah spawn & tak ada damage.
+     *    Bisa diaktifkan lagi nanti dengan membuka komentar ini + mengembalikan
+     *    referensi loop manager (index 3 / gates 180 / isAnyBossAlive / spawnBossByIndex)
+     *    + pembuatan aset di create() + blok reset di doContinue().
+     *
+     *  // updateEpuloSpawn() { ... }
+     *  // spawnEpuloBoss(slotIndex) { ... }
+     *  // handleEpuloExit(slotIndex) { ... }
+     *  // epuloEllipseHit(e, px, py) { ... }
+     *  // checkEpuloPlayerCollision() { ... }
+     *  // checkEpuloBulletCollision() { ... }
+     *  // drawEpuloHitbox() { ... }
+     *  // activateEpuloTurn() { ... }
+     */
 
     spawnDNA() {
         if (this.isPaused || this.isGameOver) return;
@@ -2090,10 +1877,9 @@ export default class CellDodgerScene extends Phaser.Scene {
         dna.destroy();
         this.dna += 10;
 
-        // 🗂️ DIARSIPKAN — trigger DNA Mimivirus
-        // if (!this.bossSpawned && this.dna >= 100) {
-        //     this.spawnMimivirusBoss();
-        // }
+        // 🔄 CATATAN: trigger boss TIDAK lagi di sini / di kill bakteri — semua spawn
+        //    boss dikendalikan BOSS LOOP MANAGER (checkBossLoopSpawn di update()).
+        //    DNA hanya utk tameng + unlock tembakan; kill hanya utk gate sequential.
 
         if (this.dna >= this.nextShieldMilestone && this.shieldLevel < 4) {
             this.shieldLevel++;
@@ -2266,34 +2052,10 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.bacteriaKillCount++;
         this.updateHUD();
 
-        // ==========================================
-        // 🗂️ DIARSIPKAN — Trigger spawn Mimivirus (Boss 1)
-        // ==========================================
-        // if (!this.bossSpawned && this.bacteriaKillCount >= this.bossKillThreshold) {
-        //     this.spawnMimivirusBoss();
-        // }
-        // ==========================================
-
-        // ==========================================
-        // 🗂️ DIARSIPKAN — Trigger spawn Thiomargarita (Boss 2)
-        // ==========================================
-        // if (!this.boss2Spawned && this.bacteriaKillCount >= this.boss2KillThreshold) {
-        //     this.spawnThiomargaritaBoss();
-        // }
-        // ==========================================
-
-        // ==========================================
-        // 🗂️ DIARSIPKAN — Trigger spawn Pandoravirus (Boss 3)
-        // ==========================================
-        // if (!this.boss3Spawned && this.bacteriaKillCount >= this.boss3KillThreshold) {
-        //     this.spawnPandoravirusBoss();
-        // }
-        // ==========================================
-
-        // 🦈 CATATAN: Epulo TIDAK ditrigger di sini — spawn-nya wave-based di
-        //    updateEpuloSpawn() (gate awal 2 kill + 2 slot independent). Matinya
-        //    Epulo (permanen) ditangani checkEpuloBulletCollision() di update(),
-        //    BUKAN di event kill bakteri. Kill bakteri hanya membuka GATE awal wave.
+        // 🔄 CATATAN: trigger spawn boss TIDAK di sini — semua boss dikendalikan
+        //    BOSS LOOP MANAGER (checkBossLoopSpawn di update(), gate kill sequential /
+        //    timer random + mutex + cooldown 60s). Kill bakteri hanya menaikkan counter
+        //    yg dipakai gate sequential manajer.
 
         this.killsInCurrentTier++;
         if (this.shootTierIndex < this.shootTiers.length - 1) {
@@ -2412,7 +2174,14 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.lastPentaShotTime = 0;
         this.lastSixthShotTime = 0;
 
-        // 🗂️ DIARSIPKAN — reset Mimivirus (Boss 1)
+        // 🔄 RESET BOSS LOOP MANAGER ke sequential (loop 1 ulang dari awal · 3 boss)
+        this.bossLoopMode = 'sequential';
+        this.bossSequentialPointer = 0;
+        this.bossShuffleQueue = [];
+        this.bossCooldownTimer = this.bossCooldownDuration; // boss pertama gate kill saja
+        // 🗂️ DIARSIPKAN (Epulo): this.epuloTurnActive = false;
+
+        // 👹 reset Mimivirus (Boss 1)
         this.bossSpawned = false;
         this.bossEnrageTriggered = false;
 
@@ -2428,7 +2197,7 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.virusDuplicates = [];
         this.lastVirusSpawnTime = 0;
 
-        // 🗂️ DIARSIPKAN — reset Thiomargarita (Boss 2)
+        // 🫧 reset Thiomargarita (Boss 2)
         this.boss2Spawned = false;
 
         if (this.boss2) {
@@ -2460,7 +2229,7 @@ export default class CellDodgerScene extends Phaser.Scene {
 
         this.lastSulfurHitTime = 0;
 
-        // 🗂️ DIARSIPKAN — reset Pandoravirus (Boss 3)
+        // 📦 reset Pandoravirus (Boss 3)
         this.boss3Spawned = false;
 
         if (this.boss3) {
@@ -2489,23 +2258,14 @@ export default class CellDodgerScene extends Phaser.Scene {
         this.sideLeftInterval = this.boss3Phases[0].sideLeftInterval;
         this.sideRightInterval = this.boss3Phases[0].sideRightInterval;
 
-        // 🦈 reset Epulo WAVE (Boss 4) — kosongkan SEMUA slot, hapus flag defeated,
-        //    buka kembali wave (epuloWaveComplete=false) + stagger ulang (slot 0
-        //    langsung, slot 1 +cooldown) supaya konsisten dgn init(). HP 7 bawaan
-        //    tiap instance baru → tak perlu reset HP terpisah. Aura slot 1 ikut
-        //    dibuang oleh override destroy() saat slot.sprite.destroy() dipanggil.
-        for (let i = 0; i < this.epuloSlots.length; i++) {
-            const slot = this.epuloSlots[i];
-            if (slot.sprite) {
-                this.tweens.killTweensOf(slot.sprite);
-                slot.sprite.destroy();
-                slot.sprite = null;
-            }
-            slot.defeated = false;                              // 🔄 wave baru: berhak spawn lagi
-            slot.nextSpawnTime = (i === 0) ? 0 : this.epuloRespawnCooldown;
-        }
-        this.epuloWaveComplete = false;                         // 🔄 fase boss boleh dimulai ulang
-        this.lastEpuloHitTime = 0;                             // reset cooldown damage player↔Epulo
+        /* 🗂️ DIARSIPKAN (Epulo nonaktif) — blok reset wave Epulo DIBEKUKAN:
+         *    slot tak pernah diisi (spawnEpuloBoss tak dipanggil), jadi tak ada
+         *    sprite/yatim untuk dibuang. Kode asli utuh di dalam komentar ini.
+         *
+         *  for (let i = 0; i < this.epuloSlots.length; i++) { ... slot.defeated=false; ... }
+         *  this.epuloWaveComplete = false;
+         *  this.lastEpuloHitTime = 0;
+         */
 
         this.playerHP = this.maxHP;
         this.isGameOver = false;
@@ -2655,7 +2415,7 @@ export default class CellDodgerScene extends Phaser.Scene {
 }
 
 // =================================================================
-// 🗂️ BOSS FIGHT — CLASS MIMIVIRUS (DIARSIPKAN sebagai template Boss 1)
+// 👹 BOSS 1 — CLASS MIMIVIRUS (AKTIF via loop manager · index 0)
 // =================================================================
 class MimivirusBoss extends Phaser.GameObjects.Image {
     constructor(scene, startX, startY, targetX, targetY) {
@@ -2727,7 +2487,7 @@ class MimivirusBoss extends Phaser.GameObjects.Image {
 // =================================================================
 
 // =================================================================
-// 🗂️ BOSS FIGHT — CLASS VIRUS DUPLICATE (IDLE → DASH · 3 HP)
+// 👹 BOSS 1 — CLASS VIRUS DUPLICATE (IDLE → DASH · 3 HP · +5 kill)
 // =================================================================
 class VirusDuplicate extends Phaser.GameObjects.Image {
     constructor(scene, x, y) {
@@ -2841,7 +2601,7 @@ class VirusDuplicate extends Phaser.GameObjects.Image {
 // =================================================================
 
 // =================================================================
-// 🗂️ BOSS FIGHT — CLASS THIOMARGARITA (DIARSIPKAN sebagai template Boss 2)
+// 🫧 BOSS 2 — CLASS THIOMARGARITA (AKTIF via loop manager · index 1)
 // =================================================================
 class ThiomargaritaBoss extends Phaser.GameObjects.Image {
     constructor(scene, startX, startY, targetX, targetY) {
@@ -2852,7 +2612,7 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
         this.targetY = targetY;
         this.arrived = false;
 
-        // ❤️ HP BOSS = 120 (butuh 120 tembakan untuk mati)
+        // ❤️ HP BOSS = 120 (FINAL)
         this.hp = 120;
         this.maxHp = 120;
 
@@ -2863,7 +2623,7 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
         this.patrolMaxX = scene.cameras.main.width - 100;   // batas kanan
         this.patrolMaxY = scene.cameras.main.height - 100;  // batas bawah
 
-        // 📏 SCALE AWAL 0.22 (fase 0 — kempes). Akan membesar via scene.updateBoss2Growth()
+        // 📏 SCALE AWAL 0.22 (fase 0 — kempes). Membesar via scene.updateBoss2Growth()
         this.setScale(0.22);
         this.setDepth(20);
 
@@ -2913,7 +2673,7 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
 // =================================================================
 
 // =================================================================
-// 🗂️ BOSS FIGHT — CLASS PANDORAVIRUS (DIARSIPKAN sebagai template Boss 3)
+// 📦 BOSS 3 — CLASS PANDORAVIRUS (AKTIF via loop manager · index 2)
 // =================================================================
 // Boss Pandoravirus (virus raksasa berbentuk tetes air / amphora):
 // • Spawn dari atas layar (y = -150), bergerak ke TENGAH layar via TWEEN.
@@ -2921,7 +2681,7 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
 //   Yang bergerak hanya ROTASI BADANNYA (dikelola scene.updateBoss3Rotation(),
 //   speed di-override per fase oleh scene.updateBoss3Phase()).
 // • 📏 Scale 0.45 TETAP (besar & jelas, tapi masih ada ruang dodge).
-// • ❤️ HP = 80 (TESTING). 📊 Eskalasi 2 fase: HP ≤ 40 → fase 2 (rotasi & samping
+// • ❤️ HP = 120 (FINAL). 📊 Eskalasi 2 fase: HP ≤ 60 → fase 2 (rotasi & samping
 //   lebih cepat, machine gun tetap 0.5s).
 // • 💥 EFEK DAMAGE: Setiap kena tembakan, boss berkedip MERAH TERANG
 //   (jika sedang telegraf ungu, blink merah lalu ungu kembali).
@@ -2930,7 +2690,7 @@ class ThiomargaritaBoss extends Phaser.GameObjects.Image {
 // • 📦 Turret (mulut machine gun 0.5s + reload 7s; samping kiri/kanan aimed
 //   independen, interval per fase) dikelola oleh scene.updatePandoraFire() +
 //   scene.checkPandoraCollision().
-// • 🗂️ DIARSIPKAN: class UTUH, trigger spawn + 6 pemanggilan update() DIKOMENTARI.
+// • 🔄 AKTIF via loop manager (index 2, gate sequential kill≥120 / queue acak).
 // =================================================================
 class PandoravirusBoss extends Phaser.GameObjects.Image {
     constructor(scene, startX, startY, targetX, targetY) {
@@ -2941,9 +2701,9 @@ class PandoravirusBoss extends Phaser.GameObjects.Image {
         this.targetY = targetY;
         this.arrived = false;
 
-        // ❤️ HP BOSS = 80 (TESTING)
-        this.hp = 80;
-        this.maxHp = 80;
+        // ❤️ HP BOSS = 120 (FINAL; dulu 80 testing)
+        this.hp = 120;
+        this.maxHp = 120;
 
         // 📏 Scale 0.45 TETAP (tidak growth). Gambar teardrop runcing ke ATAS.
         this.setScale(0.45);
@@ -2969,108 +2729,14 @@ class PandoravirusBoss extends Phaser.GameObjects.Image {
 }
 // =================================================================
 
-// =================================================================
-// 🦈 BOSS 4 — CLASS EPULO (AKTIF: wave 2x, random edge, DAMAGE 2 ARAH, HP 7 TES)
-// =================================================================
-// Epulopiscium fishelsoni (bakteri raksasa spindle, flagella AMFITRIKOUS 2 kutub):
-// • Spawn dari sisi ACAK off-screen (kiri/kanan/atas/bawah) — TIDAK dari atas-tengah
-//   seperti Mimivirus/Pandoravirus. Langsung berenang MENYEBERANG LURUS ke sisi
-//   seberang (crossing ala Fish Frenzy / hiu), BUKAN parkir.
-// • 🧭 Rotation = arah gerak (atan2) → garis "efek kencang" (trail) selalu di
-//   BELAKANG badan. Amfitrikous simetris → rotasi 90°/180° tetap terbaca wajar.
-// • 📏 Scale 0.7 TETAP (paling besar, sesuai hierarki sains).
-// • ❤️ HP = 7 per instance (NILAI TES). 🔫 Kena peluru player = -1 HP + flash MERAH
-//   120ms (setTint multiply → clearTint; sprite selalu tekstur asli). MATI → destroy
-//   + slot.defeated=true → PERMANEN (tak respawn). Beda dgn LOSOS (keluar layar) yang
-//   tetap respawn via handleEpuloExit.
-// • 🎨 WARNA PEMBEDA SLOT (tekstur TETAP ASLI di kedua slot — detail hijau utuh):
-//     slot 0 (Epulo 1) = hijau polos, this.aura = null.
-//     slot 1 (Epulo 2) = hijau + this.aura = image 'epuloAura' (elips ungu) dipasang
-//       DI BELAKANG sprite (depth 19, sprite 20), setAlpha 0.35 (transparan),
-//       setDisplaySize sedikit lebih besar dari badan → rim ungu mengintip di tepi.
-//       Rotasi konstan (= angle) diset sekali di ctor; posisi x,y disync per-frame
-//       oleh scene.drawEpuloHitbox(). Aura ikut dibuang via override destroy() di
-//       bawah saat mati/losos/continue (anti-yatim).
-// • 💥 BADAN = SENJATA: kontak ke player = -1 HP TEMBUS TAMENG (dikelola
-//   scene.checkEpuloPlayerCollision(), cooldown 500ms + blink merah). Badan TIDAK
-//   hilang saat menyentuh player.
-// • 🎯 Hitbox = ELLIPS rotasi-sadar (scene.epuloEllipseHit) mengikuti bentuk spindle;
-//   dipakai KEDUA arah. 👁️ Overlay ungu muda SEMI-TRANSPARAN via scene.drawEpuloHitbox()
-//   jika scene.epuloShowHitbox=true (tahap tes).
-// • ⏸️ Gerak via TWEEN linear → ikut dibekukan pauseAll/resumeAll (konsisten).
-// • ⚠️ Key texture = 'epulo' (epulo.png 612×181, boot-scene.js baris 64). Placeholder
-//   hijau otomatis jika key belum di-preload (anti-crash).
-// • 📦 slotIndex: nomor slot wave. Saat tween selesai (LOSOS/keluar layar) → destroy +
-//   scene.handleEpuloExit(slotIndex) (reset slot + jadwalkan respawn acak; TIDAK
-//   menyentuh defeated). Kematian TIDAK melewati jalur ini (tween di-kill dulu di
-//   scene.checkEpuloBulletCollision). 2 instance hidup bersamaan tanpa saling menimpa.
-// =================================================================
-class EpuloBoss extends Phaser.GameObjects.Image {
-    constructor(scene, startX, startY, targetX, targetY, angle, slotIndex) {
-        super(scene, startX, startY, 'epulo');
-        scene.add.existing(this);
-
-        this.targetX = targetX;
-        this.targetY = targetY;
-        this.slotIndex = slotIndex; // 🦈 slot wave yg menaungi instance ini
-
-        // ❤️ HP BOSS = 7 (NILAI TES; mati kena tembakan → defeated permanen)
-        this.hp = 7;
-        this.maxHp = 7;
-
-        // 📏 Scale 0.7 TETAP (paling besar). Gambar spindle horizontal, trail kiri.
-        this.setScale(0.7);
-        this.setDepth(20);
-
-        // 🧭 Hadapkan badan ke arah gerak (trail di belakang).
-        this.setRotation(angle);
-
-        // 🎨 WARNA PEMBEDA SLOT — tekstur asli TETAP di keduanya; slot 1 dapat AURA
-        //    UNGU semi-transparan di BELAKANG sprite (depth 19). Rotasi konstan (=angle)
-        //    diset sekali; x,y disync per-frame oleh scene.drawEpuloHitbox().
-        if (slotIndex === 1) {
-            this.aura = scene.add.image(startX, startY, 'epuloAura')
-                .setDepth(19)
-                .setRotation(angle)
-                .setAlpha(0.35);                       // transparan (1 angka tweak)
-            // Sedikit lebih besar dari badan → rim ungu mengintip di tepi spindle+trail.
-            this.aura.setDisplaySize(this.displayWidth * 1.12, this.displayHeight * 1.30);
-        } else {
-            this.aura = null;                           // slot 0 = hijau polos
-        }
-
-        // 🌊 Berenang MENYEBERANG LURUS (tween linear) off-screen → off-screen.
-        const dx = targetX - startX;
-        const dy = targetY - startY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const speed = scene.epuloSpeed || 260;
-        const duration = Math.max(300, (dist / speed) * 1000);
-
-        scene.tweens.add({
-            targets: this,
-            x: targetX,
-            y: targetY,
-            duration: duration,
-            ease: 'Linear',
-            onComplete: () => {
-                // LOSOS (keluar layar, belum dibunuh) → respawn sisi acak.
-                // (Kematian TIDAK sampai sini: tween di-kill di checkEpuloBulletCollision.)
-                if (this.active) this.destroy();
-                scene.handleEpuloExit(this.slotIndex);
-            }
-        });
-
-        console.log(`🦈 BOSS 4: Epulo spawned (slot ${slotIndex}, random-edge crossing, HP ${this.hp}${slotIndex === 1 ? ', AURA UNGU' : ''})`);
-    }
-
-    // 🦈 Override: buang aura pembeda (slot 1) bersama sprite → anti-yatim saat
-    //    mati (checkEpuloBulletCollision), losos (onComplete), atau continue (doContinue).
-    destroy() {
-        if (this.aura) { this.aura.destroy(); this.aura = null; }
-        super.destroy();
-    }
-    // CATATAN: TIDAK ada patrolMove()/homing di tahap ini — hanya crossing lurus.
-    // Mekanik charge/enrage akan ditambahkan NANTI di class ini. Damage 2 arah,
-    // hitbox elliptical, & aura pembeda dikelola oleh scene + field instance ini.
-}
+/* 🗂️ DIARSIPKAN (Epulo nonaktif) — CLASS EpuloBoss TETAP UTUH di dalam komentar ini
+ *    (tidak dipangkas), TAPI tidak pernah di-instantiate (spawnEpuloBoss tak dipanggil)
+ *    → tak ada sprite Epulo di layar. Buka komentar ini + kembalikan referensi loop
+ *    manager/create/doContinue untuk mengaktifkan Epulo lagi nanti.
+ *
+ *  class EpuloBoss extends Phaser.GameObjects.Image {
+ *      constructor(scene, startX, startY, targetX, targetY, angle, slotIndex) { ... }
+ *      destroy() { if (this.aura) { this.aura.destroy(); this.aura = null; } super.destroy(); }
+ *  }
+ */
 // =================================================================
