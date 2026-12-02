@@ -30,9 +30,9 @@ export default class WBCGame extends Phaser.Scene {
     create(data) {
         // ✅ STOP MUSIK MENU SAAT MASUK GAME (Agar tidak tumpang tindih)
         try { 
-            if (this.sound.get('mainMenuMusic')) {
-                this.sound.stopByKey('mainMenuMusic'); 
-            }
+            // if (this.sound.get('mainMenuMusic')) {
+            //     this.sound.stopByKey('mainMenuMusic'); 
+            // }
         } catch (e) {}
 
         const width = this.cameras.main.width;

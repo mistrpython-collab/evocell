@@ -37,12 +37,6 @@ export default class ProkaryoticGame extends Phaser.Scene {
     }
 
     create(data){
-        // ✅ STOP MAIN MENU MUSIC
-        const mainMenuMusic = this.sound.get('mainMenuMusic');
-        if (mainMenuMusic) {
-            mainMenuMusic.stop();
-        }
-
         const width = this.cameras.main.width;
         const height = this.cameras.main.height;
         
@@ -416,7 +410,7 @@ export default class ProkaryoticGame extends Phaser.Scene {
         const height = this.cameras.main.height;
         this.pauseMenuContainer = this.add.container(0, 0).setDepth(20);
         const overlay = this.add.rectangle(width/2, height/2, width, height, 0x000000, 0.7);
-        overlay.setInteractive(); // ✅ tangkap tap, jangan tembus ke pointermove
+        overlay.setInteractive();
         this.pauseMenuContainer.add(overlay);
         const panel = this.add.image(width/2, height/2, 'cardRock');
         panel.setDisplaySize(500, 320);
@@ -519,15 +513,13 @@ class ProkaryoticCell extends Phaser.Physics.Arcade.Sprite {
         this.setCollideWorldBounds(true);
         this.setDepth(5);
 
-        // ✅ TARGET diset oleh event pointer, dihitung per-frame di updateFollow()
         this.targetX = x;
         this.targetY = y;
 
-               // ✅ PARAMETER FOLLOW (VERSI LEBIH PELAN & HALUS)
-        this.followSpeed = 3.5;      // Diturunkan dari 6 (akselerasi awal lebih pelan)
-        this.maxFollowSpeed = 280;   // Diturunkan dari 420 (kecepatan maksimum dibatasi)
-        this.smoothing = 0.15;       // Diturunkan dari 0.28 (pergerakan lebih gradual/halus)
-        this.deadZone = 12;          // Tetap 12 (radius berhenti)
+        this.followSpeed = 3.5;
+        this.maxFollowSpeed = 280;
+        this.smoothing = 0.15;
+        this.deadZone = 12;
     }
 
     updateBody() {
@@ -537,13 +529,11 @@ class ProkaryoticCell extends Phaser.Physics.Arcade.Sprite {
         this.body.setCircle(textureRadius, this.width/2 - textureRadius, this.height/2 - textureRadius);
     }
 
-    // ✅ Hanya menyimpan target, TIDAK menghitung velocity di sini
     setPointerTarget(px, py) {
         this.targetX = px;
         this.targetY = py;
     }
 
-    // ✅ Dipanggil SETIAP FRAME dari scene.update() → kunci anti-overshoot
     updateFollow() {
         if (!this.body || !this.active) return;
 
@@ -551,17 +541,14 @@ class ProkaryoticCell extends Phaser.Physics.Arcade.Sprite {
         const dy = this.targetY - this.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
-        // Sudah dekat target → berhenti bersih
         if (distance < this.deadZone) {
             this.body.setVelocity(0, 0);
             return;
         }
 
-        // Velocity "diinginkan" proporsional jarak (jauh = cepat, dekat = pelan)
         let desiredVX = dx * this.followSpeed;
         let desiredVY = dy * this.followSpeed;
 
-        // Cap kecepatan maksimum
         const desiredSpeed = Math.sqrt(desiredVX * desiredVX + desiredVY * desiredVY);
         if (desiredSpeed > this.maxFollowSpeed) {
             const k = this.maxFollowSpeed / desiredSpeed;
@@ -569,13 +556,11 @@ class ProkaryoticCell extends Phaser.Physics.Arcade.Sprite {
             desiredVY *= k;
         }
 
-        // Lerp velocity aktual → desired (damping, anti-overshoot)
         const cur = this.body.velocity;
         const nx = cur.x + (desiredVX - cur.x) * this.smoothing;
         const ny = cur.y + (desiredVY - cur.y) * this.smoothing;
         this.body.setVelocity(nx, ny);
 
-        // Flip arah sprite
         if (dx > 10) this.setFlipX(false);
         else if (dx < -10) this.setFlipX(true);
     }

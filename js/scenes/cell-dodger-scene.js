@@ -358,10 +358,10 @@ export default class CellDodgerScene extends Phaser.Scene {
     }
 
     create(data){
-        const mainMenuMusic = this.sound.get('mainMenuMusic');
-        if (mainMenuMusic) {
-            mainMenuMusic.stop();
-        }
+        // const mainMenuMusic = this.sound.get('mainMenuMusic');
+        // if (mainMenuMusic) {
+        //     mainMenuMusic.stop();
+        // }
         const width = this.cameras.main.width;
         const height = this.cameras.main.height;
 
