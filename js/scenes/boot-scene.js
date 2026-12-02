@@ -95,6 +95,7 @@ export default class BootScene extends Phaser.Scene {
         this.load.audio('ost5', 'assets/audio/music/tides_of_silence.mp3');
         this.load.audio('ost6', 'assets/audio/music/pattern_of_breath.mp3');
         this.load.audio('ost7', 'assets/audio/music/guardian_of_the_vein.mp3');
+        this.load.audio('ost8', 'assets/audio/music/obsidian_velocity.mp3');
         
     }
     

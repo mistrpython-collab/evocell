@@ -18,6 +18,7 @@ const OST_LIST = [
     { key: 'ost5', title: 'Tides of Silence' },
     { key: 'ost6', title: 'Pattern of Breath' },
     { key: 'ost7', title: 'Guardian of the Vein' },
+    { key: 'ost8', title: 'Obsidian Velocity' }
 ];
 
 // ✅ PENGATURAN TAMPIL JUDUL (ms). Total = HOLD + FADE = 5000ms (5 detik)
@@ -155,9 +156,10 @@ export default class MenuScene extends Phaser.Scene {
     const hasPlaylist = OST_LIST.length > 1;
 
     // Judul OST di atas speaker (fade habis dalam 5 detik)
-    this.ostTitleText = this.add.text(spkX, spkY - 40, '', {
+    // ✅ origin kiri + x=20 → teks panjang tidak pernah kepotong tepi kiri
+    this.ostTitleText = this.add.text(20, spkY - 40, '', {
         font: 'bold 18px Arial', fill: '#aaffff', stroke: '#000000', strokeThickness: 3
-    }).setOrigin(0.5, 0.5).setDepth(1000).setAlpha(0);
+    }).setOrigin(0, 0.5).setDepth(1000).setAlpha(0);
 
     // Panah PREV (❮)
     if (hasPlaylist) {
