@@ -5,8 +5,7 @@ import { getCurrentLang, createLanguageSwitch } from '../utils/translations.js';
 // ✅ STATE MUSIK GLOBAL (bertahan antar scene, TIDAK restart saat balik dari game)
 let isMusicOn = localStorage.getItem('evocell_music') !== 'false';
 let bgmInstance = null;
-let currentOstIndex = parseInt(localStorage.getItem('evocell_ost_index') || '0', 10);
-if (isNaN(currentOstIndex) || currentOstIndex < 0) currentOstIndex = 0;
+let currentOstIndex = 0; // OST utama (Glass Trench) selalu jadi pembuka tiap game dibuka
 
 // ✅ DAFTAR OST (urut = urutan playlist). Tambah di sini kalau ada OST baru.
 const OST_LIST = [
