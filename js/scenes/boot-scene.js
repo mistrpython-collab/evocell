@@ -86,8 +86,15 @@ export default class BootScene extends Phaser.Scene {
         this.load.image('cursorIcon', 'assets/images/main-menu-evocell/cursor-ikon.png');
         this.load.image('autoLockIcon', 'assets/images/main-menu-evocell/auto-lock.png');
 
-        // MUSIK
-        this.load.audio('mainMenuMusic', 'assets/audio/music/glass_trench.mp3');
+        // ✅ PLAYLIST OST (tambah baris baru tiap OST — path HARUS sama persis dgn nama file di repo)
+        this.load.audio('ost0', 'assets/audio/music/glass_trench.mp3');
+        this.load.audio('ost1', 'assets/audio/music/beneath_the_membrane.mp3');
+        this.load.audio('ost2', 'assets/audio/music/breathing_through_water.mp3');
+        this.load.audio('ost3', 'assets/audio/music/midnight_lockdown.mp3');
+        this.load.audio('ost4', 'assets/audio/music/the_sovereign_s_last_stand.mp3');
+        this.load.audio('ost5', 'assets/audio/music/tides_of_silence.mp3');
+        this.load.audio('ost6', 'assets/audio/music/pattern_of_breath.mp3');
+        this.load.audio('ost7', 'assets/audio/music/guardian_of_the_vein.mp3');
         
     }
     

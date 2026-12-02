@@ -1,10 +1,28 @@
-// menu-scene.js - Main menu dengan LOGO GAMBAR EvoCell
+// menu-scene.js - Main menu dengan LOGO GAMBAR EvoCell + Music Playlist
 import { fullscreenManager } from '../utils/fullscreen.js';
 import { getCurrentLang, createLanguageSwitch } from '../utils/translations.js';
 
-// ✅ VARIABEL GLOBAL MUSIK
+// ✅ STATE MUSIK GLOBAL (bertahan antar scene, TIDAK restart saat balik dari game)
 let isMusicOn = localStorage.getItem('evocell_music') !== 'false';
 let bgmInstance = null;
+let currentOstIndex = parseInt(localStorage.getItem('evocell_ost_index') || '0', 10);
+if (isNaN(currentOstIndex) || currentOstIndex < 0) currentOstIndex = 0;
+
+// ✅ DAFTAR OST (urut = urutan playlist). Tambah di sini kalau ada OST baru.
+const OST_LIST = [
+    { key: 'ost0', title: 'Glass Trench' },
+    { key: 'ost1', title: 'Beneath The Membrane' },
+    { key: 'ost2', title: 'Breathing Through Water' },
+    { key: 'ost3', title: 'Midnight Lockdown' },
+    { key: 'ost4', title: "The Sovereign's Last Stand" },
+    { key: 'ost5', title: 'Tides of Silence' },
+    { key: 'ost6', title: 'Pattern of Breath' },
+    { key: 'ost7', title: 'Guardian of the Vein' },
+];
+
+// ✅ PENGATURAN TAMPIL JUDUL (ms). Total = HOLD + FADE = 5000ms (5 detik)
+const TITLE_HOLD_MS = 1500;   // tampil penuh
+const TITLE_FADE_MS = 3500;   // lalu memudar sampai hilang
 
 export default class MenuScene extends Phaser.Scene {
     constructor() {
@@ -13,7 +31,9 @@ export default class MenuScene extends Phaser.Scene {
         this.roles = ['prokaryotic', 'virus', 'wbc'];
         this.fullscreenBtn = null;
         this.guideBtn = null;
-        this.musicToggleBtn = null;
+        this.speakerBtn = null;
+        this.ostTitleText = null;
+        this._lastWheelTime = 0;
         
         // ✅ NAMA KARAKTER - Indonesia & Inggris
         this.roleNamesID = ['Prokariotik', 'Virus', 'Sel Darah Putih'];
@@ -117,42 +137,9 @@ export default class MenuScene extends Phaser.Scene {
         this.createGuideButton(width, height);
 
         // ==========================================
-        // ✅ SETUP MUSIK - TIDAK DIHENTIKAN SAAT NAVIGASI MENU
+        // ✅ WIDGET MUSIK PLAYLIST (speaker + panah + judul fade)
         // ==========================================
-        
-        // Buat instance musik hanya jika belum ada
-        if (!bgmInstance && this.cache.audio.exists('mainMenuMusic')) {
-            bgmInstance = this.sound.add('mainMenuMusic', { loop: true, volume: 0.5 });
-            if (isMusicOn) {
-                bgmInstance.play();
-            }
-        }
-
-        // Tombol Toggle Musik
-        this.musicToggleBtn = this.add.text(50, height - 50, isMusicOn ? '🔊' : '🔇', { 
-            fontSize: '48px' 
-        })
-        .setOrigin(0.5)
-        .setDepth(1000)
-        .setInteractive({ useHandCursor: true });
-
-        this.musicToggleBtn.on('pointerdown', () => {
-            isMusicOn = !isMusicOn;
-            this.musicToggleBtn.setText(isMusicOn ? '🔊' : '🔇');
-            
-            if (bgmInstance) {
-                if (isMusicOn) {
-                    if (!bgmInstance.isPlaying) bgmInstance.play();
-                    else bgmInstance.resume();
-                } else {
-                    bgmInstance.pause();
-                }
-            }
-            localStorage.setItem('evocell_music', isMusicOn.toString());
-        });
-
-        this.musicToggleBtn.on('pointerover', () => this.musicToggleBtn.setScale(1.2));
-        this.musicToggleBtn.on('pointerout', () => this.musicToggleBtn.setScale(1));
+        this.createMusicWidget(width, height);
 
         // Fallback: Unlock audio
         this.input.once('pointerdown', () => {
@@ -161,6 +148,111 @@ export default class MenuScene extends Phaser.Scene {
             }
         });
     }
+
+    // ---------- MUSIC WIDGET ----------
+    createMusicWidget(width, height) {
+    const spkX = 95, spkY = height - 50;   // ✅ digeser ke kanan biar ❮ tidak kepotong
+    const hasPlaylist = OST_LIST.length > 1;
+
+    // Judul OST di atas speaker (fade habis dalam 5 detik)
+    this.ostTitleText = this.add.text(spkX, spkY - 40, '', {
+        font: 'bold 18px Arial', fill: '#aaffff', stroke: '#000000', strokeThickness: 3
+    }).setOrigin(0.5, 0.5).setDepth(1000).setAlpha(0);
+
+    // Panah PREV (❮)
+    if (hasPlaylist) {
+        const prev = this.add.text(spkX - 50, spkY, '❮', {
+            font: 'bold 34px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 3
+        }).setOrigin(0.5).setDepth(1000).setInteractive({ useHandCursor: true });
+        prev.on('pointerdown', () => this.changeOst(-1));
+        prev.on('pointerover', () => prev.setScale(1.2));
+        prev.on('pointerout', () => prev.setScale(1));
+    }
+
+    // Speaker (toggle mute)
+    this.speakerBtn = this.add.text(spkX, spkY, isMusicOn ? '🔊' : '🔇', {
+        fontSize: '48px'
+    }).setOrigin(0.5).setDepth(1000).setInteractive({ useHandCursor: true });
+    this.speakerBtn.on('pointerdown', () => this.toggleMute());
+    this.speakerBtn.on('pointerover', () => this.speakerBtn.setScale(1.2));
+    this.speakerBtn.on('pointerout', () => this.speakerBtn.setScale(1));
+
+    // Panah NEXT (❯)
+    if (hasPlaylist) {
+        const next = this.add.text(spkX + 50, spkY, '❯', {
+            font: 'bold 34px Arial', fill: '#ffffff', stroke: '#000000', strokeThickness: 3
+        }).setOrigin(0.5).setDepth(1000).setInteractive({ useHandCursor: true });
+        next.on('pointerdown', () => this.changeOst(1));
+        next.on('pointerover', () => next.setScale(1.2));
+        next.on('pointerout', () => next.setScale(1));
+
+        // Scroll wheel = geser OST (desktop)
+        this.input.on('wheel', (pointer, go, dx, dy) => {
+            if (Math.abs(dy) < 1) return;
+            const now = this.time.now;
+            if (now - this._lastWheelTime < 400) return;
+            this._lastWheelTime = now;
+            this.changeOst(dy > 0 ? 1 : -1);
+        });
+    }
+
+    if (!bgmInstance) this.playOst();
+    this.refreshOstTitle();
+}
+
+    playOst() {
+        if (bgmInstance) { bgmInstance.destroy(); bgmInstance = null; }
+        // Clamp index agar tidak out-of-range kalau OST_LIST menyusut
+        if (OST_LIST.length === 0) return;
+        let idx = currentOstIndex % OST_LIST.length;
+        let key = OST_LIST[idx].key;
+        // Fallback: kalau file belum ke-cache (mis. belum di-upload), pakai track pertama yang ada
+        if (!this.cache.audio.exists(key)) {
+            key = OST_LIST[0].key;
+            idx = 0;
+            currentOstIndex = 0;
+        }
+        bgmInstance = this.sound.add(key, { loop: true, volume: 0.5 });
+        if (isMusicOn) bgmInstance.play();
+    }
+
+    changeOst(dir) {
+        if (OST_LIST.length <= 1) return;
+        currentOstIndex = (currentOstIndex + dir + OST_LIST.length) % OST_LIST.length;
+        localStorage.setItem('evocell_ost_index', currentOstIndex.toString());
+        this.playOst();
+        this.refreshOstTitle();
+    }
+
+    refreshOstTitle() {
+        if (!this.ostTitleText || OST_LIST.length === 0) return;
+        const idx = currentOstIndex % OST_LIST.length;
+        this.ostTitleText.setText('🎵 ' + OST_LIST[idx].title);
+        this.tweens.killTweensOf(this.ostTitleText);
+        this.ostTitleText.setAlpha(1);
+        this.tweens.add({
+            targets: this.ostTitleText,
+            alpha: 0,
+            delay: TITLE_HOLD_MS,
+            duration: TITLE_FADE_MS,
+            ease: 'Sine.easeIn'
+        });
+    }
+
+    toggleMute() {
+        isMusicOn = !isMusicOn;
+        localStorage.setItem('evocell_music', isMusicOn.toString());
+        this.speakerBtn.setText(isMusicOn ? '🔊' : '🔇');
+        if (bgmInstance) {
+            if (isMusicOn) {
+                if (!bgmInstance.isPlaying) bgmInstance.play();
+                else bgmInstance.resume();
+            } else {
+                bgmInstance.pause();
+            }
+        }
+    }
+    // ---------- /MUSIC WIDGET ----------
 
     updateCharacterSprite() {
         const role = this.roles[this.selectedRole];
@@ -250,7 +342,6 @@ export default class MenuScene extends Phaser.Scene {
     shutdown() {
         // Musik TIDAK dihentikan di sini agar tetap looping saat:
         // MenuScene → DeviceModeScene → kembali ke MenuScene
-        // Musik hanya berhenti saat masuk scene game (WBCGame, VirusGame, dll)
-        // yang sudah ada kode this.sound.stopByKey('mainMenuMusic') di create() mereka
+        // Musik juga lanjut di semua scene game (sudah tidak ada kode stop di game)
     }
 }
